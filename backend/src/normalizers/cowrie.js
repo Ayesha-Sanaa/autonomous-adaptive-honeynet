@@ -13,7 +13,7 @@ module.exports = function normalizeCowrie(e) {
   if (!event_type) return null;
   return {
     timestamp: e.timestamp,
-    decoy: "cowrie",
+    decoy: e.sensor === "db01" ? "db01" : "cowrie",
     sensor: e.sensor,
     session: e.session,
     protocol: e.protocol || "ssh",

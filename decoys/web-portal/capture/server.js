@@ -39,6 +39,41 @@ const sessions = new Map();
 const failState = new Map(); // ip -> { count, lockedUntil }
 const MAX_FAILS = 5;
 const LOCK_MS = 120_000;
+const IDLE_TIMEOUT_MS = 10 * 60_000;
+const MAX_SESSION_MS = 30 * 60_000;
+
+function escHtml(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function getActiveSession(sid) {
+  if (!sid) return null;
+  const s = sessions.get(sid);
+  if (!s) return null;
+  const now = Date.now();
+  if (now - s.created > MAX_SESSION_MS || now - s.lastSeen > IDLE_TIMEOUT_MS) {
+    sessions.delete(sid);
+    return null;
+  }
+  s.lastSeen = now;
+  return s;
+}
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, s] of sessions) {
+    if (now - s.created > MAX_SESSION_MS || now - s.lastSeen > IDLE_TIMEOUT_MS) {
+      sessions.delete(k);
+    }
+  }
+  for (const [ip, st] of failState) {
+    if (st.lockedUntil && st.lockedUntil <= now) failState.delete(ip);
+  }
+}, 60_000).unref();
 
 function logEvent(ev) {
   try {
@@ -127,7 +162,7 @@ function layout(title, user, body) {
       <a href="/portal/users">Staff</a>
       <a href="/portal/notices">Notices</a>
       <a href="/portal/backup-download">Backup Export</a>
-      <span style="color:#94a3b8;font-size:12px;">Signed in: ${user}</span>
+      <span style="color:#94a3b8;font-size:12px;">Signed in: ${escHtml(user)}</span>
     </nav>
   </header>
   <main>${body}</main>
@@ -163,7 +198,11 @@ const server = http.createServer((req, res) => {
           status,
           user_agent: ua,
         });
-        res.writeHead(status, { "Content-Type": "text/html; charset=utf-8", ...extraHeaders });
+        res.writeHead(status, {
+          "Content-Type": "text/html; charset=utf-8",
+          "X-Content-Type-Options": "nosniff",
+          ...extraHeaders,
+        });
         res.end(html);
       };
 
@@ -246,10 +285,10 @@ const server = http.createServer((req, res) => {
         if (ok) {
           failState.delete(srcIp);
           const sid = crypto.randomBytes(16).toString("hex");
-          sessions.set(sid, { username, created: now });
+          sessions.set(sid, { username, created: now, lastSeen: now });
           res.writeHead(302, {
             Location: "/portal",
-            "Set-Cookie": `portal_session=${sid}; Path=/; HttpOnly`,
+            "Set-Cookie": `portal_session=${sid}; Path=/; HttpOnly; SameSite=Lax`,
           });
           return res.end();
         }
@@ -260,12 +299,12 @@ const server = http.createServer((req, res) => {
           fsEntry.count = 0;
         }
         failState.set(srcIp, fsEntry);
-        res.writeHead(401, { "Content-Type": "text/html; charset=utf-8" });
+        res.writeHead(401, { "Content-Type": "text/html; charset=utf-8", "X-Content-Type-Options": "nosniff" });
         return res.end(loginPage("Invalid username or password."));
       }
 
       const sid = parseCookies(req).portal_session;
-      const sess = sid ? sessions.get(sid) : null;
+      const sess = getActiveSession(sid);
 
       if (urlPath === "/portal" && req.method === "GET") {
         if (!sess) {

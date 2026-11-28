@@ -1,0 +1,163 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cowrie-db01
+  namespace: honeynet
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cowrie-db01
+  template:
+    metadata:
+      labels:
+        app: cowrie-db01
+    spec:
+      initContainers:
+        - name: build-fs
+          image: docker.io/cowrie/cowrie@sha256:115ed9b682dce64a112d6185dcd64c94969599e5b63f13c3e85927a9b2f0292f
+          command: ["python3", "/scripts/build-fs.py", "--host", "db01"]
+          volumeMounts:
+            - name: fs
+              mountPath: /fs
+            - name: fs-builder
+              mountPath: /scripts
+              readOnly: true
+            - name: honeytokens
+              mountPath: /tokens/honeytokens.json
+              subPath: honeytokens.json
+              readOnly: true
+      containers:
+        - name: cowrie
+          image: docker.io/cowrie/cowrie@sha256:115ed9b682dce64a112d6185dcd64c94969599e5b63f13c3e85927a9b2f0292f
+          env:
+            - name: COWRIE_SHELL_FILESYSTEM
+              value: /fs/custom-fs.pickle
+            - name: COWRIE_HONEYPOT_HOSTNAME
+              value: db01
+            - name: COWRIE_HONEYPOT_SENSOR_NAME
+              value: db01
+            - name: COWRIE_SHELL_KERNEL_VERSION
+              value: 6.1.0-26-amd64
+            - name: COWRIE_SHELL_KERNEL_BUILD_STRING
+              value: "#1 SMP PREEMPT_DYNAMIC Debian 6.1.112-1 (2024-09-30)"
+            - name: COWRIE_SHELL_HARDWARE_PLATFORM
+              value: x86_64
+            - name: COWRIE_SHELL_OPERATING_SYSTEM
+              value: GNU/Linux
+            - name: COWRIE_SSH_VERSION
+              value: "SSH-2.0-OpenSSH_9.2p1 Debian-2+deb12u3"
+            - name: COWRIE_HONEYPOT_INTERACTIVE_TIMEOUT
+              value: "180"
+            - name: COWRIE_HONEYPOT_EXEC_TIMEOUT
+              value: "60"
+            - name: COWRIE_MAX_SESSION_SECONDS
+              value: "600"
+          ports:
+            - containerPort: 2222
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 80m
+              memory: 160Mi
+            limits:
+              cpu: 400m
+              memory: 512Mi
+          readinessProbe:
+            tcpSocket:
+              port: 2222
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 4
+            failureThreshold: 4
+          livenessProbe:
+            tcpSocket:
+              port: 2222
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            timeoutSeconds: 4
+            failureThreshold: 4
+          volumeMounts:
+            - name: logs
+              mountPath: /cowrie/cowrie-git/var/log/cowrie
+            - name: userdb
+              mountPath: /cowrie/cowrie-git/etc/userdb.txt
+              subPath: userdb.txt
+              readOnly: true
+            - name: fs
+              mountPath: /fs
+              readOnly: true
+            - name: cmdoutput
+              mountPath: /cowrie/cowrie-git/src/cowrie/data/cmdoutput.json
+              subPath: cmdoutput.json
+              readOnly: true
+            - name: txtcmds
+              mountPath: /cowrie/cowrie-git/src/cowrie/data/txtcmds/usr/bin/df
+              subPath: df
+              readOnly: true
+            - name: txtcmds
+              mountPath: /cowrie/cowrie-git/src/cowrie/data/txtcmds/bin/netstat
+              subPath: netstat
+              readOnly: true
+            - name: txtcmds
+              mountPath: /cowrie/cowrie-git/src/cowrie/data/txtcmds/usr/bin/systemctl
+              subPath: systemctl
+              readOnly: true
+            - name: txtcmds
+              mountPath: /cowrie/cowrie-git/src/cowrie/data/txtcmds/usr/bin/ip
+              subPath: ip
+              readOnly: true
+            - name: txtcmds
+              mountPath: /cowrie/cowrie-git/src/cowrie/data/txtcmds/usr/bin/crontab
+              subPath: crontab
+              readOnly: true
+            - name: txtcmds
+              mountPath: /cowrie/cowrie-git/src/cowrie/data/txtcmds/usr/bin/free
+              subPath: free
+              readOnly: true
+            - name: txtcmds
+              mountPath: /cowrie/cowrie-git/src/cowrie/data/txtcmds/usr/bin/lscpu
+              subPath: lscpu
+              readOnly: true
+            - name: txtcmds
+              mountPath: /cowrie/cowrie-git/src/cowrie/data/txtcmds/usr/bin/mysql
+              subPath: mysql
+              readOnly: true
+      volumes:
+        - name: logs
+          hostPath:
+            path: /logs/cowrie-db01
+            type: DirectoryOrCreate
+        - name: userdb
+          configMap:
+            name: cowrie-userdb
+        - name: fs
+          emptyDir: {}
+        - name: fs-builder
+          configMap:
+            name: cowrie-fs-builder
+        - name: honeytokens
+          configMap:
+            name: honeytokens-json
+        - name: cmdoutput
+          configMap:
+            name: cowrie-cmdoutput
+        - name: txtcmds
+          configMap:
+            name: cowrie-txtcmds
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cowrie-db01
+  namespace: honeynet
+spec:
+  type: ClusterIP
+  selector:
+    app: cowrie-db01
+  ports:
+    - port: 2222
+      targetPort: 2222

@@ -1,10 +1,16 @@
+export type TzMode = "UTC" | "PKT";
+
 const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const pad = (n: number) => String(n).padStart(2, "0");
 
-/** "05 Nov, 05:13" in UTC. The label always says UTC so nobody has to guess the time zone. */
-export function formatTime(iso: string | Date): string {
-  const d = new Date(iso);
-  return `${pad(d.getUTCDate())} ${months[d.getUTCMonth()]}, ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+/** Format ISO timestamp in UTC or PKT (UTC+5). */
+export function formatTime(iso: string | Date, tz: TzMode = "UTC", includeZone = false): string {
+  const base = new Date(iso);
+  if (Number.isNaN(base.getTime())) return "unknown";
+  const offsetMs = tz === "PKT" ? 5 * 3600_000 : 0;
+  const d = new Date(base.getTime() + offsetMs);
+  const s = `${pad(d.getUTCDate())} ${months[d.getUTCMonth()]}, ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+  return includeZone ? `${s} ${tz}` : s;
 }
 
 export function formatDay(day: string): string {
@@ -36,11 +42,12 @@ export function fillDays(rows: { day: string; count: number }[], days: number, t
   return out;
 }
 
-/** Attacker text is only ever shown as plain text. Control characters (like terminal escape codes) are made visible, never run. */
-export function visible(s: string | null | undefined): string { return (s ?? "").replace(/[\u0000-\u001f\u007f]/g, (c) => `\\x${c.charCodeAt(0).toString(16).padStart(2, "0")}`);
+/** Attacker text is rendered safely as escaped plain text. */
+export function visible(s: string | null | undefined): string {
+  return (s ?? "").replace(/[\u0000-\u001f\u007f]/g, (c) => `\\x${c.charCodeAt(0).toString(16).padStart(2, "0")}`);
 }
 
-/** True for addresses that live inside a private network (the test cluster), not on the internet. */
+/** True for RFC1918 / loopback cluster addresses. */
 export function isPrivateIp(ip: string): boolean {
   const m = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(ip);
   if (!m) return false;

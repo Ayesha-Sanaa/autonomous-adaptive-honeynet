@@ -1,0 +1,84 @@
+name: GuardNet CI
+
+on:
+  push:
+    branches: [main, "gold-*", "phase-*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  code-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run CRDT unit tests
+        run: node --test backend/src/crdt.test.js
+
+      - name: Syntax check all backend JavaScript files
+        run: |
+          for f in backend/src/*.js backend/src/normalizers/*.js decoys/web-portal/capture/server.js; do
+            node --check "$f"
+          done
+
+      - name: Compile-check Python scripts and check story consistency
+        run: |
+          python3 -m py_compile tools/*.py analysis/*.py rl/*.py rl/sidecar/*.py decoys/ftp/server.py decoys/smb/server.py decoys/cowrie/build-fs.py decoys/cowrie/actuation_hook.py
+          python3 tools/story_check.py
+
+      - name: Validate STIX 2.1 bundle output
+        run: |
+          node -e "const {buildStixBundle}=require('./backend/src/stix');const b=buildStixBundle({attackers:[{src_ip:'10.20.0.5',first_seen:'2026-01-01T00:00:00Z',last_seen:'2026-01-01T00:01:00Z',decoys:['cowrie'],techniques:[{id:'T1110',name:'Brute Force'}]}],hits:[{_id:'h1',token_id:'ht-01',decoy:'cowrie',src_ip:'10.20.0.5',timestamp:'2026-01-01T00:01:00Z'}]});console.log(JSON.stringify(b));" > /tmp/stix-sample.json
+          python3 tools/validate_stix.py /tmp/stix-sample.json
+
+      - name: Build Next.js frontend
+        run: |
+          cd frontend
+          npm ci
+          npm run build
+
+  containers-and-security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Secret scan (gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build Docker images
+        run: |
+          docker build -t guardnet-backend:ci -f backend/Dockerfile .
+          docker build -t guardnet-rl:ci -f rl/sidecar/Dockerfile rl
+          docker build -t guardnet-ftp:ci -f decoys/ftp/Dockerfile decoys/ftp
+          docker build -t guardnet-smb:ci -f decoys/smb/Dockerfile decoys/smb
+          docker build -t guardnet-frontend:ci -f frontend/Dockerfile frontend
+
+      - name: Vulnerability scan (Trivy)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: guardnet-backend:ci
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+
+      - name: Scan frontend image (Trivy)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: guardnet-frontend:ci
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH

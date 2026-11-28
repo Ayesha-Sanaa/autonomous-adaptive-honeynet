@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { COOKIE } from "./session";
 
-const API_BASE = process.env.HONEYNET_API_URL || "http://localhost:3001";
+export const API_BASE = process.env.HONEYNET_API_URL || "http://localhost:3001";
 
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
   const cookieStore = await cookies();
@@ -16,7 +16,6 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
     headers.Authorization = `Bearer ${token}`;
   }
 
-  // Pass demo mode cookie to backend as query parameter if set
   const isDemo = cookieStore.get("demo_mode")?.value === "1";
   let url = `${API_BASE}${path}`;
   if (isDemo && !path.includes("data=demo")) {
@@ -41,37 +40,49 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
 }
 
 export async function apiLogin(username: string, password: string) {
-  const res = await fetch(`${API_BASE}/auth/login`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username, password }),
-    cache: "no-store",
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, password }),
+      cache: "no-store",
+    });
+  } catch {
+    return { ok: false as const, reason: "unreachable" as const };
+  }
 
   if (!res.ok) {
-    if (res.status === 401) return { ok: false as const, reason: "invalid" as const };
+    if (res.status === 401 || res.status === 429) return { ok: false as const, reason: "invalid" as const };
     return { ok: false as const, reason: "unreachable" as const };
   }
 
   const data = await res.json();
-  return { ok: true as const, token: data.token as string, expiresAt: data.expiresAt as string };
+  return {
+    ok: true as const,
+    token: data.token as string,
+    expiresAt: (data.expires_at || data.expiresAt) as string,
+  };
 }
 
-export async function apiSignup(body: { username: string; password: string; reason: string }) {
+export async function apiAcceptInvite(token: string, password: string) {
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}/auth/signup`, {
+    res = await fetch(`${API_BASE}/auth/invite`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      body: JSON.stringify({ token, password }),
       cache: "no-store",
     });
   } catch {
-    return { ok: false as const, error: "Cannot reach the honeynet API right now. Try again in a moment." };
+    return { ok: false as const, error: "Cannot reach the API right now. Try again shortly." };
   }
   if (res.ok) return { ok: true as const };
   const err = await res.json().catch(() => ({}));
-  return { ok: false as const, error: typeof err.error === "string" ? err.error : "The request could not be sent." };
+  return {
+    ok: false as const,
+    error: typeof err.error === "string" ? err.error : "This invite link is invalid or has expired.",
+  };
 }
 
 export async function apiLogout(token: string) {
@@ -84,7 +95,9 @@ export async function apiLogout(token: string) {
 
 export async function getCurrentUser() {
   try {
-    const data = await api<{ user: { username: string; role: "admin" | "analyst"; must_change_password?: boolean } }>("/auth/me");
+    const data = await api<{
+      user: { username: string; name?: string; role: "admin" | "analyst" };
+    }>("/auth/me");
     return data.user;
   } catch {
     return null;

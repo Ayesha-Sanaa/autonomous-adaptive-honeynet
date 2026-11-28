@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { api } from "@/lib/api";
 import type { Attacker, EventRow, HoneytokensResponse, Session } from "@/lib/types";
 import { formatNumber, formatTime, isPrivateIp, relativeTime, visible } from "@/lib/format";
+import { getTz } from "@/lib/tz";
 import { CredentialPairs, type Pair } from "@/components/insights";
 import { DecoyBadge, Empty, PageHeader, Panel, ScannerBadge, StatCell, TechniqueChip, decoyLabel } from "@/components/ui";
 
@@ -55,7 +56,7 @@ const LEVELS: Record<number, string> = {
 };
 
 export default async function AttackerPage({ params }: { params: Promise<{ ip: string }> }) {
-  const { ip: rawIp } = await params;
+  const [{ ip: rawIp }, tz] = await Promise.all([params, getTz()]);
   const ip = decodeURIComponent(rawIp);
 
   const [attacker, events, sessions] = await Promise.all([
@@ -105,7 +106,7 @@ export default async function AttackerPage({ params }: { params: Promise<{ ip: s
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
-      <PageHeader title={attacker.src_ip} subtitle={`First seen ${formatTime(attacker.first_seen)} UTC, last seen ${relativeTime(attacker.last_seen, now)}.`}>
+      <PageHeader title={attacker.src_ip} subtitle={`First seen ${formatTime(attacker.first_seen, tz, true)}, last seen ${relativeTime(attacker.last_seen, now)}.`}>
         <Link href="/dashboard/attackers" className="text-xs text-muted hover:text-fg">&larr; All attackers</Link>
       </PageHeader>
 
@@ -161,7 +162,7 @@ export default async function AttackerPage({ params }: { params: Promise<{ ip: s
             <ul className="divide-y divide-line text-sm">
               {decisions.map((d) => (
                 <li key={d._id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5">
-                  <span className="font-mono text-xs text-muted">{formatTime(d.timestamp)}</span>
+                  <span className="font-mono text-xs text-muted">{formatTime(d.timestamp, tz)}</span>
                   <span className="rounded border border-line-strong px-1.5 py-0.5 font-mono text-[11px] text-faint">
                     {d.phase || "final"}{d.seq != null ? ` #${d.seq}` : ""}{d.latency_ms != null ? ` · ${d.latency_ms}ms` : ""}
                   </span>
@@ -187,7 +188,7 @@ export default async function AttackerPage({ params }: { params: Promise<{ ip: s
                     <span className="font-mono text-xs text-danger">{h.token_id}</span>
                     <div className="text-xs text-faint">Planted in: {h.planted_in}</div>
                   </div>
-                  <span className="font-mono text-xs text-muted">{h.decoy} · {formatTime(h.timestamp)}</span>
+                  <span className="font-mono text-xs text-muted">{h.decoy} · {formatTime(h.timestamp, tz)}</span>
                 </li>
               ))}
             </ul>
@@ -242,7 +243,7 @@ export default async function AttackerPage({ params }: { params: Promise<{ ip: s
             <table className="w-full min-w-[640px] text-left text-sm">
               <thead className="border-b border-line text-xs text-faint">
                 <tr>
-                  <th className="px-4 py-2 font-normal">Started (UTC)</th>
+                  <th className="px-4 py-2 font-normal">Started ({tz})</th>
                   <th className="px-4 py-2 font-normal">Decoy</th>
                   <th className="px-4 py-2 font-normal">Duration</th>
                   <th className="px-4 py-2 font-normal">Logins</th>
@@ -253,7 +254,7 @@ export default async function AttackerPage({ params }: { params: Promise<{ ip: s
                 {ipSessions.map((s) => (
                   <tr key={s.session} className="smooth hover:bg-surface-2">
                     <td className="whitespace-nowrap px-4 py-3">
-                      <Link href={`/dashboard/sessions/${encodeURIComponent(s.session)}`} className="text-fg underline decoration-line-strong underline-offset-4 hover:decoration-brand">{formatTime(s.start)}</Link>
+                      <Link href={`/dashboard/sessions/${encodeURIComponent(s.session)}`} className="text-fg underline decoration-line-strong underline-offset-4 hover:decoration-brand">{formatTime(s.start, tz)}</Link>
                     </td>
                     <td className="px-4 py-3"><DecoyBadge decoy={s.decoy} /></td>
                     <td className="px-4 py-3 tabular-nums text-muted">{s.duration_s ?? 0}s</td>
@@ -277,7 +278,7 @@ export default async function AttackerPage({ params }: { params: Promise<{ ip: s
             <table className="w-full min-w-[720px] text-left text-sm">
               <thead className="border-b border-line text-xs text-faint">
                 <tr>
-                  <th className="px-4 py-2 font-normal">Time (UTC)</th>
+                  <th className="px-4 py-2 font-normal">Time ({tz})</th>
                   <th className="px-4 py-2 font-normal">Decoy</th>
                   <th className="px-4 py-2 font-normal">Event</th>
                   <th className="px-4 py-2 font-normal">Detail</th>
@@ -287,7 +288,7 @@ export default async function AttackerPage({ params }: { params: Promise<{ ip: s
               <tbody className="divide-y divide-line">
                 {events.map((e) => (
                   <tr key={e._id} className="smooth hover:bg-surface-2">
-                    <td className="whitespace-nowrap px-4 py-3 text-muted">{formatTime(e.timestamp)}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-muted">{formatTime(e.timestamp, tz)}</td>
                     <td className="px-4 py-3"><DecoyBadge decoy={e.decoy} /></td>
                     <td className="px-4 py-3">{e.event_type.replace(/_/g, " ")}</td>
                     <td className="max-w-[260px] truncate px-4 py-3 font-mono text-xs" title={visible(e.command ?? e.username ?? "")}>

@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { api } from "@/lib/api";
+import { formatTime } from "@/lib/format";
+import { getTz } from "@/lib/tz";
 import { PageHeader, Panel, Empty } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Adaptive Engine" };
@@ -37,12 +39,8 @@ const ACTIONS = [
   { key: "observe_only", label: "Observe only", note: "Watch, no interaction" },
 ];
 
-function utc(ts: string) {
-  const d = new Date(ts);
-  return Number.isNaN(d.getTime()) ? "unknown" : d.toISOString().replace("T", " ").slice(0, 19);
-}
-
 export default async function AdaptivePage() {
+  const tz = await getTz();
   let stats: Stats | null = null;
   let decisions: Decision[] = [];
   let failed = false;
@@ -65,7 +63,7 @@ export default async function AdaptivePage() {
     <div className="mx-auto max-w-7xl space-y-6">
       <PageHeader
         title="Adaptive Engine"
-        subtitle="Decisions made during open sessions (live) and at session end (final). Actions show 'applied' only when verified by Cowrie actuation logs, otherwise 'recorded'."
+        subtitle={`Decisions during open sessions (live) and at session end (final). 'applied' means verified by Cowrie logs; 'recorded' means policy only. Times in ${tz}.`}
       />
 
       {failed || !stats ? (
@@ -78,7 +76,7 @@ export default async function AdaptivePage() {
         <>
           <Panel
             title={`Decisions by action (${stats.total} total · live: ${liveCount}, final: ${finalCount})`}
-            hint={`Fallbacks: ${stats.fallback_count}${medLat != null ? ` · Live latency med/p95: ${medLat}ms / ${p95Lat}ms` : ""}${stats.latest_decision ? ` · Latest: ${utc(stats.latest_decision)} UTC` : ""}`}
+            hint={`Fallbacks: ${stats.fallback_count}${medLat != null ? ` · Live latency med/p95: ${medLat}ms / ${p95Lat}ms` : ""}${stats.latest_decision ? ` · Latest: ${formatTime(stats.latest_decision, tz, true)}` : ""}`}
           >
             <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
               {ACTIONS.map((a) => (
@@ -103,7 +101,7 @@ export default async function AdaptivePage() {
                 <table className="w-full min-w-[780px] text-left text-sm">
                   <thead className="border-b border-line text-xs text-faint">
                     <tr>
-                      <th className="px-4 py-2 font-normal">Time (UTC)</th>
+                      <th className="px-4 py-2 font-normal">Time ({tz})</th>
                       <th className="px-4 py-2 font-normal">Attacker / session</th>
                       <th className="px-4 py-2 font-normal">Phase / seq</th>
                       <th className="px-4 py-2 font-normal">Action</th>
@@ -115,7 +113,7 @@ export default async function AdaptivePage() {
                   <tbody className="divide-y divide-line">
                     {decisions.map((d) => (
                       <tr key={d._id} className="smooth hover:bg-surface-2">
-                        <td className="px-4 py-3 font-mono text-xs text-muted">{utc(d.timestamp)}</td>
+                        <td className="px-4 py-3 font-mono text-xs text-muted">{formatTime(d.timestamp, tz)}</td>
                         <td className="px-4 py-3 font-mono text-xs">
                           <div>{d.src_ip}</div>
                           {d.session && <div className="max-w-[160px] truncate text-faint">{d.session}</div>}

@@ -43,22 +43,32 @@ em, i { font-style: normal; }
   scrollbar-color: var(--color-line-strong) transparent;
 }
 
-/* One shared, calm transition for hover states. */
+/* Settling hover transitions without decorative motion clutter */
 .smooth {
-  transition: background-color 0.3s cubic-bezier(0.22, 1, 0.36, 1),
-    color 0.3s cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: background-color 0.16s cubic-bezier(0.16, 1, 0.3, 1),
+    color 0.16s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.16s cubic-bezier(0.16, 1, 0.3, 1);
 }
-
-@keyframes fade-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-.fade-in, .fade-up { animation: fade-in 0.3s cubic-bezier(0.22, 1, 0.36, 1) both; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  aside, nav, form[data-no-print], .no-print {
+    display: none !important;
+  }
+  html {
+    color-scheme: light;
+  }
+  body {
+    background: #ffffff !important;
+    color: #111827 !important;
+  }
+  main {
+    padding: 0 !important;
   }
 }

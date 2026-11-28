@@ -29,6 +29,8 @@ spec:
                   optional: false
             - name: SIDECAR_URL
               value: http://rl-sidecar:5000
+            - name: CRDT_PEERS
+              value: cowrie=http://cowrie-crdt:7000,web-portal=http://web-portal-crdt:7000,heralding=http://heralding-crdt:7000,dionaea=http://dionaea-crdt:7000,ftp01=http://ftp01-crdt:7000,nas01=http://nas01-crdt:7000
             - name: CRDT_TOKEN
               valueFrom:
                 secretKeyRef:

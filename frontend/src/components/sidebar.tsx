@@ -3,18 +3,34 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  SquaresFour, Pulse, Crosshair, TerminalWindow, Target, HardDrives, GearSix, Sparkle, ShareNetwork, FileText, Gauge, SignOut,
+  SquaresFour,
+  Pulse,
+  Crosshair,
+  TerminalWindow,
+  Target,
+  HardDrives,
+  GearSix,
+  Sparkle,
+  ShareNetwork,
+  FileText,
+  Gauge,
+  SignOut,
+  Key,
+  Graph,
 } from "@phosphor-icons/react";
 import { Brand } from "./logo";
+import { TzToggle } from "./tz-toggle";
 import { logout } from "@/app/actions";
+import type { TzMode } from "@/lib/format";
 import type { User } from "@/lib/types";
 
-// A page is added here only when it exists.
 const NAV = [
   { href: "/dashboard", label: "Overview", icon: SquaresFour },
   { href: "/dashboard/events", label: "Events", icon: Pulse },
   { href: "/dashboard/attackers", label: "Attackers", icon: Crosshair },
   { href: "/dashboard/sessions", label: "Sessions", icon: TerminalWindow },
+  { href: "/dashboard/campaigns", label: "Campaigns", icon: Graph },
+  { href: "/dashboard/honeytokens", label: "Honeytokens", icon: Key },
   { href: "/dashboard/mitre", label: "MITRE ATT&CK", icon: Target },
   { href: "/dashboard/decoys", label: "Decoys", icon: HardDrives },
   { href: "/dashboard/adaptive", label: "Adaptive Engine", icon: Sparkle },
@@ -42,13 +58,14 @@ function NavLink({ item, active }: { item: Item; active: boolean }) {
       }`}
     >
       <Icon size={18} weight={active ? "fill" : "regular"} className={`shrink-0 ${active ? "text-brand" : ""}`} />
-      <span className="max-lg:hidden">{item.label}</span>
+      <span className="truncate max-lg:hidden">{item.label}</span>
     </Link>
   );
 }
 
-export function Sidebar({ user }: { user: User }) {
+export function Sidebar({ user, tz }: { user: User; tz: TzMode }) {
   const pathname = usePathname();
+  const initial = (user.name || user.username || "A")[0];
   return (
     <aside className="sticky top-0 flex h-screen w-56 shrink-0 flex-col border-r border-line bg-surface p-3 max-lg:w-16">
       <div className="px-2 max-lg:flex max-lg:justify-center">
@@ -56,11 +73,16 @@ export function Sidebar({ user }: { user: User }) {
         <span className="hidden max-lg:block"><Brand compact /></span>
       </div>
 
-      <nav className="mt-8 flex-1 space-y-1 overflow-y-auto" aria-label="Main">
+      <nav className="mt-6 flex-1 space-y-1 overflow-y-auto" aria-label="Main">
         {NAV.map((item) => (
           <NavLink key={item.href} item={item} active={isActive(pathname, item.href)} />
         ))}
       </nav>
+
+      <div className="mb-2 flex items-center justify-between px-2 max-lg:hidden">
+        <span className="text-xs text-faint">Timezone</span>
+        <TzToggle tz={tz} />
+      </div>
 
       <div className="mb-3">
         <NavLink item={SETTINGS} active={isActive(pathname, SETTINGS.href)} />
@@ -69,10 +91,10 @@ export function Sidebar({ user }: { user: User }) {
       <div className="border-t border-line pt-3">
         <div className="flex items-center gap-3 px-2 max-lg:justify-center">
           <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-surface-2 text-sm font-semibold uppercase">
-            {user.username[0]}
+            {initial}
           </div>
           <div className="min-w-0 max-lg:hidden">
-            <div className="truncate text-sm font-medium">{user.username}</div>
+            <div className="truncate text-sm font-medium">{user.name || user.username}</div>
             <div className="text-xs capitalize text-muted">{user.role}</div>
           </div>
         </div>

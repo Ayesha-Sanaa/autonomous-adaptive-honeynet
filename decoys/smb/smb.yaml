@@ -1,0 +1,166 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nas01
+  namespace: honeynet
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: nas01
+  template:
+    metadata:
+      labels:
+        app: nas01
+    spec:
+      containers:
+        - name: nas01
+          image: honeynet-smb:dev
+          imagePullPolicy: Never
+          env:
+            - name: SMB_PORT
+              value: "4445"
+            - name: HEALTH_PORT
+              value: "8092"
+            - name: SMB_ROOT
+              value: /tmp/smb-root
+            - name: SMB_LOG_FILE
+              value: /logs/smb/smb.json
+            - name: HONEYTOKENS_PATH
+              value: /tokens/honeytokens.json
+          ports:
+            - containerPort: 4445
+            - containerPort: 8092
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 30m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8092
+            initialDelaySeconds: 3
+            periodSeconds: 10
+            timeoutSeconds: 4
+            failureThreshold: 4
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8092
+            initialDelaySeconds: 10
+            periodSeconds: 20
+            timeoutSeconds: 4
+            failureThreshold: 4
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: logs
+              mountPath: /logs/smb
+            - name: tokens
+              mountPath: /tokens
+              readOnly: true
+        - name: crdt
+          image: honeynet-backend:dev
+          imagePullPolicy: Never
+          command: ["node", "crdt-sidecar.js"]
+          env:
+            - name: DECOY_NAME
+              value: nas01
+            - name: PORT
+              value: "7000"
+            - name: LOG_FILE
+              value: /logs/smb/smb.json
+            - name: LOG_FORMAT
+              value: jsonl
+            - name: NORMALIZER
+              value: smb
+            - name: PEERS
+              value: http://cowrie-crdt:7000,http://web-portal-crdt:7000,http://heralding-crdt:7000,http://dionaea-crdt:7000,http://ftp01-crdt:7000
+            - name: STATE_FILE
+              value: /crdt-state/nas01.json
+            - name: CRDT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: honeynet-secrets
+                  key: crdt-token
+                  optional: false
+          ports:
+            - containerPort: 7000
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 7000
+            initialDelaySeconds: 3
+            periodSeconds: 10
+            timeoutSeconds: 4
+          volumeMounts:
+            - name: alllogs
+              mountPath: /logs
+              readOnly: true
+            - name: crdt-state
+              mountPath: /crdt-state
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: logs
+          hostPath:
+            path: /logs/smb
+            type: DirectoryOrCreate
+        - name: alllogs
+          hostPath:
+            path: /logs
+            type: Directory
+        - name: crdt-state
+          hostPath:
+            path: /logs/crdt-state
+            type: DirectoryOrCreate
+        - name: tokens
+          configMap:
+            name: honeytokens-json
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nas01
+  namespace: honeynet
+spec:
+  type: ClusterIP
+  selector:
+    app: nas01
+  ports:
+    - name: smb
+      port: 445
+      targetPort: 4445
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nas01-crdt
+  namespace: honeynet
+spec:
+  type: ClusterIP
+  selector:
+    app: nas01
+  ports:
+    - port: 7000
+      targetPort: 7000

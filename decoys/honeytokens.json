@@ -7,7 +7,7 @@
       "username": "backup",
       "value": "B4ckup#Alder2024!",
       "planted_in": "cowrie:/home/admin/backup.sh",
-      "usable_on": ["mariadb", "web-portal", "cowrie"],
+      "usable_on": ["mariadb", "web-portal", "cowrie", "ftp01"],
       "for_breadcrumb": false
     },
     {
@@ -25,7 +25,7 @@
       "username": "priya",
       "value": "AlderFin#2024Nov",
       "planted_in": "web-portal:/portal/backup-download",
-      "usable_on": ["web-portal", "cowrie", "mariadb"],
+      "usable_on": ["web-portal", "cowrie", "mariadb", "nas01"],
       "for_breadcrumb": false
     },
     {
@@ -43,7 +43,7 @@
       "username": "backupsvc",
       "value": "NasSync#Alder05",
       "planted_in": "cowrie:/home/admin/.nas_token (plant_breadcrumb)",
-      "usable_on": ["cowrie", "web-portal", "heralding"],
+      "usable_on": ["nas01", "cowrie", "web-portal", "heralding"],
       "for_breadcrumb": true
     },
     {
@@ -54,6 +54,15 @@
       "planted_in": "cowrie:/home/admin/.deploy_token (plant_breadcrumb)",
       "usable_on": ["cowrie", "web-portal"],
       "for_breadcrumb": true
+    },
+    {
+      "id": "ht-ftp-partner-07",
+      "kind": "credential",
+      "username": "lena",
+      "value": "AlderPartner#2024",
+      "planted_in": "ftp01:/outgoing/partner-sftp-creds.txt",
+      "usable_on": ["ftp01", "nas01", "web-portal"],
+      "for_breadcrumb": false
     }
   ]
 }

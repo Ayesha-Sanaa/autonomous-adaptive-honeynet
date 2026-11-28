@@ -1,6 +1,6 @@
 services:
   cowrie:
-    image: cowrie/cowrie:latest
+    image: cowrie/cowrie@sha256:115ed9b682dce64a112d6185dcd64c94969599e5b63f13c3e85927a9b2f0292f
     container_name: cowrie
     ports:
       - "2222:2222"

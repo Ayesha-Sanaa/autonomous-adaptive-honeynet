@@ -38,7 +38,7 @@ export function LoginForm() {
   const [caps, setCaps] = useState(false);
 
   return (
-    <form action={formAction} className="mt-8 space-y-6" noValidate>
+    <form action={formAction} className="mt-6 space-y-5" noValidate>
       {state.error && (
         <div role="alert" className="flex items-start gap-2 rounded-md border border-danger/40 bg-danger/10 px-3 py-3 text-sm text-danger">
           <WarningCircle size={16} className="mt-0.5 shrink-0" />
@@ -47,11 +47,22 @@ export function LoginForm() {
       )}
 
       <div className="space-y-2">
-        <label htmlFor="username" className="text-sm font-medium">Username</label>
+        <label htmlFor="username" className="text-sm font-medium">Email or username</label>
         <div className="relative">
           <User size={16} className="pointer-events-none absolute left-3 top-3.5 text-faint" />
-          <input id="username" name="username" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false}
-            autoFocus required defaultValue={state.username} className={field} />
+          <input
+            id="username"
+            name="username"
+            type="text"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            placeholder="analyst@alderfreight.lab"
+            autoFocus
+            required
+            defaultValue={state.username}
+            className={field}
+          />
         </div>
       </div>
 
@@ -60,7 +71,11 @@ export function LoginForm() {
         <div className="relative">
           <Lock size={16} className="pointer-events-none absolute left-3 top-3.5 text-faint" />
           <input
-            id="password" name="password" type={show ? "text" : "password"} autoComplete="current-password" required
+            id="password"
+            name="password"
+            type={show ? "text" : "password"}
+            autoComplete="current-password"
+            required
             onKeyUp={(e) => setCaps(e.getModifierState("CapsLock"))}
             onKeyDown={(e) => setCaps(e.getModifierState("CapsLock"))}
             onBlur={() => setCaps(false)}

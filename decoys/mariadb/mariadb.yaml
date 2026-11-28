@@ -11,15 +11,27 @@ data:
       id VARCHAR(16) PRIMARY KEY,
       origin VARCHAR(64),
       destination VARCHAR(64),
-      status VARCHAR(32)
+      status VARCHAR(32),
+      dispatched_at DATE
     );
     INSERT IGNORE INTO shipments VALUES
-      ('AF-4012', 'Leeds Depot', 'Rotterdam Port', 'Dispatched'),
-      ('AF-4019', 'Manchester Hub', 'Antwerp', 'In Customs'),
-      ('AF-4025', 'Birmingham Yard', 'Felixstowe', 'Scheduled');
+      ('AF-4012', 'Leeds Depot', 'Rotterdam Port', 'Dispatched', '2024-10-25'),
+      ('AF-4019', 'Manchester Hub', 'Antwerp', 'In Customs', '2024-10-27'),
+      ('AF-4025', 'Birmingham Yard', 'Felixstowe', 'Scheduled', '2024-10-28');
+    CREATE TABLE IF NOT EXISTS warehouses (
+      code VARCHAR(16) PRIMARY KEY,
+      city VARCHAR(64),
+      manager VARCHAR(32)
+    );
+    INSERT IGNORE INTO warehouses VALUES
+      ('LDS-01', 'Leeds Depot', 'omar'),
+      ('MCR-01', 'Manchester Hub', 'lena'),
+      ('BHM-01', 'Birmingham Yard', 'sam');
     CREATE USER IF NOT EXISTS 'backup'@'%' IDENTIFIED BY 'B4ckup#Alder2024!';
+    REVOKE ALL PRIVILEGES, GRANT OPTION FROM 'backup'@'%';
     GRANT SELECT ON inventory.* TO 'backup'@'%';
     CREATE USER IF NOT EXISTS 'inventory_svc'@'%' IDENTIFIED BY 'InvSvc!94Alder';
+    REVOKE ALL PRIVILEGES, GRANT OPTION FROM 'inventory_svc'@'%';
     GRANT SELECT ON inventory.* TO 'inventory_svc'@'%';
     FLUSH PRIVILEGES;
 ---
@@ -40,51 +52,64 @@ spec:
     spec:
       containers:
         - name: mariadb
-          image: mariadb:11.4
+          image: docker.io/library/mariadb@sha256:b7738e01f283ab4d79d96777a587bb8dc2ad057554a11231e7c8d363a5892e6d
           args:
             - "--general_log=1"
             - "--general_log_file=/var/log/mysql/general.log"
+            - "--max_connections=25"
+            - "--max_user_connections=10"
+            - "--secure-file-priv="
           env:
             - name: MARIADB_ROOT_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: honeynet-secrets
                   key: mariadb-root-password
-                  optional: true
+                  optional: false
             - name: MARIADB_ALLOW_EMPTY_ROOT_PASSWORD
               value: "no"
-            - name: MARIADB_RANDOM_ROOT_PASSWORD
-              value: "yes"
           ports:
             - containerPort: 3306
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+              add: ["SETUID", "SETGID", "CHOWN", "DAC_OVERRIDE"]
           resources:
             requests:
               cpu: 50m
-              memory: 128Mi
+              memory: 192Mi
             limits:
-              cpu: 300m
-              memory: 384Mi
+              cpu: 350m
+              memory: 512Mi
           startupProbe:
             tcpSocket:
               port: 3306
             periodSeconds: 5
+            timeoutSeconds: 4
             failureThreshold: 30
           readinessProbe:
             tcpSocket:
               port: 3306
             initialDelaySeconds: 5
             periodSeconds: 10
+            timeoutSeconds: 4
+            failureThreshold: 4
           livenessProbe:
             tcpSocket:
               port: 3306
             initialDelaySeconds: 15
             periodSeconds: 20
+            timeoutSeconds: 4
+            failureThreshold: 4
           volumeMounts:
             - name: init
               mountPath: /docker-entrypoint-initdb.d
               readOnly: true
             - name: logs
               mountPath: /var/log/mysql
+            - name: data
+              mountPath: /var/lib/mysql
       volumes:
         - name: init
           configMap:
@@ -93,11 +118,26 @@ spec:
           hostPath:
             path: /logs/mariadb
             type: DirectoryOrCreate
+        - name: data
+          emptyDir: {}
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: mariadb
+  namespace: honeynet
+spec:
+  type: ClusterIP
+  selector:
+    app: mariadb
+  ports:
+    - port: 3306
+      targetPort: 3306
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: db01
   namespace: honeynet
 spec:
   type: ClusterIP

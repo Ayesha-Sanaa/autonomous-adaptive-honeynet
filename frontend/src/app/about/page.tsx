@@ -4,29 +4,28 @@ import Link from "next/link";
 export const metadata: Metadata = { title: "About" };
 
 const LIMITS = [
-  "The learning model was trained and scored on the author's own simulator. A simple hand-written rule scored about the same, so the benefit of the model is not proven.",
-  "A decoy action is recorded, not carried out: the system notes that a fake file should be planted, but only the fake files built into the decoy are really there.",
-  "The explanation next to each decision comes from hand-written rules, not from the model.",
-  "In this lab setup the decoys see the address of the network gateway instead of the real attacker address.",
-  "The shared state only tells the decoys what has been seen. The decoys do not change their behaviour because of it.",
+  "The PPO policy was trained on a synthetic simulator where a deterministic baseline achieves similar scores; offline replay reports policy action preferences rather than causal deterrence.",
+  "A live decoy action is treated as verified only when Cowrie's actuation log confirms the file change on disk; all other decoys expose fixed read-only decoys.",
+  "Actor type labels, skill tiers, and top reasons beside each decision come from explicit threshold rules rather than neural weights.",
+  "In a Kind cluster with HAProxy TCP forwarding, decoys record cluster bridge/proxy addresses unless PROXY protocol support is enabled per service.",
+  "CRDT shared attacker state synchronizes observed threat levels peer-to-peer without automatically mutating firewall rules on peer pods.",
 ];
 
 export default function About() {
   return (
     <main className="mx-auto max-w-3xl px-6 py-16">
-      <Link href="/" className="text-xs text-muted hover:text-fg">&larr; Home</Link>
-      <h1 className="mt-4 text-3xl font-semibold tracking-tight">About this project</h1>
-      <p className="mt-4 text-sm text-muted">
-        Autonomous Adaptive Honeynet is a final-year project. Traffic enters through HAProxy and reaches decoy services running in a Kubernetes
-        cluster. A collector turns their logs into events in MongoDB, maps them to MITRE ATT&amp;CK, and an API feeds this dashboard.
+      <Link href="/" className="text-xs text-muted hover:text-fg">&larr; Back to GuardNet</Link>
+      <h1 className="mt-4 text-3xl font-semibold tracking-tight">About GuardNet</h1>
+      <p className="mt-4 text-sm leading-relaxed text-muted">
+        Autonomous Adaptive Honeynet (GuardNet) instruments SSH, web authentication, FTP, SMB shares, MariaDB, Telnet, and legacy exploit traps inside an isolated Kubernetes cluster. Traffic enters through HAProxy, normalizes into MongoDB and CRDT sidecars, maps to MITRE ATT&amp;CK, and surfaces in this dashboard.
       </p>
-      <h2 className="mt-10 text-lg font-semibold">Honest limits</h2>
-      <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-muted">
+      <h2 className="mt-10 text-lg font-semibold">Honest technical limits</h2>
+      <ul className="mt-3 list-disc space-y-2.5 pl-5 text-sm leading-relaxed text-muted">
         {LIMITS.map((l) => <li key={l}>{l}</li>)}
       </ul>
       <p className="mt-10 text-sm text-muted">
-        Access is by approval only. <Link href="/signup" className="underline decoration-line-strong underline-offset-4 hover:text-fg">Request access</Link> or{" "}
-        <Link href="/login" className="underline decoration-line-strong underline-offset-4 hover:text-fg">sign in</Link>.
+        Dashboard access is invite-only through a single-use administrator onboarding link.{" "}
+        <Link href="/login" className="underline decoration-line-strong underline-offset-4 hover:text-fg">Sign in</Link>.
       </p>
     </main>
   );

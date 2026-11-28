@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { api } from "@/lib/api";
 import type { OpsSummary } from "@/lib/types";
+import { formatTime } from "@/lib/format";
+import { getTz } from "@/lib/tz";
 import { PageHeader, Panel, StatCell, Empty } from "@/components/ui";
 import { AutoRefresh } from "@/components/auto-refresh";
 
@@ -14,6 +16,7 @@ function fmtAge(sec: number | null) {
 }
 
 export default async function OpsPage() {
+  const tz = await getTz();
   let ops: OpsSummary | null = null;
   let failed = false;
   try {
@@ -27,7 +30,7 @@ export default async function OpsPage() {
       <AutoRefresh seconds={15} />
       <PageHeader
         title="Operations &amp; Reliability"
-        subtitle="Decision latency, fallback rate, collector source lag, RL sidecar health, CRDT peers, and MongoDB backup age."
+        subtitle={`Decision latency, fallback rate, collector source lag, RL sidecar health, CRDT peers, and MongoDB backup age (${tz}).`}
       />
 
       {failed || !ops ? (
@@ -72,7 +75,7 @@ export default async function OpsPage() {
                       <th className="px-4 py-2 font-normal">Source</th>
                       <th className="px-4 py-2 font-normal">Byte Offset</th>
                       <th className="px-4 py-2 font-normal">Poll Lag</th>
-                      <th className="px-4 py-2 font-normal">Last Event</th>
+                      <th className="px-4 py-2 font-normal">Last Event ({tz})</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line">
@@ -81,7 +84,7 @@ export default async function OpsPage() {
                         <td className="px-4 py-2.5 font-mono text-xs">{s.decoy}</td>
                         <td className="px-4 py-2.5 font-mono text-xs tabular-nums">{s.offset}</td>
                         <td className="px-4 py-2.5 font-mono text-xs tabular-nums">{s.lag_s != null ? `${s.lag_s}s` : "-"}</td>
-                        <td className="px-4 py-2.5 font-mono text-xs text-muted">{s.last_event_at || "none yet"}</td>
+                        <td className="px-4 py-2.5 font-mono text-xs text-muted">{s.last_event_at ? formatTime(s.last_event_at, tz) : "none yet"}</td>
                       </tr>
                     ))}
                   </tbody>

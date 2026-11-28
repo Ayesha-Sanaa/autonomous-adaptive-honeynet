@@ -39,25 +39,27 @@ const TECHNIQUES = {
   "T1136.001": { name: "Create Account: Local Account", tactics: ["persistence"] },
   "T1098.004": { name: "Account Manipulation: SSH Authorized Keys", tactics: ["persistence", "privilege-escalation"] },
   "T1059.004": { name: "Command and Scripting Interpreter: Unix Shell", tactics: ["execution"] },
+  "T1021":     { name: "Remote Services", tactics: ["lateral-movement"] },
 };
 
 // [pattern, technique, confidence]. Tested on each part of a chained command.
 const COMMAND_RULES = [
   [/^(whoami|id|w|who|users|last)\b/, "T1033", "medium"],
   [/\b(uname|hostname|lscpu|free|df|dmesg)\b|\/proc\/(cpuinfo|meminfo|version)|\/etc\/(os-release|issue)\b/, "T1082", "medium"],
-  [/^(ls|find|dir|tree|stat)\b/, "T1083", "medium"],
+  [/^(ls|find|dir|tree|stat|list|cwd)\b/i, "T1083", "medium"],
   [/\/etc\/passwd\b/, "T1087.001", "medium"],
   [/\/etc\/shadow\b/, "T1003.008", "high"],
   [/^(ps|top|pgrep)\b/, "T1057", "medium"],
   [/^(ifconfig|route)\b|^ip\s+(a|addr|link|route)\b/, "T1016", "medium"],
   [/^(netstat|ss)\b/, "T1049", "medium"],
-  [/\b(wget|curl|tftp|ftpget|scp)\b/, "T1105", "medium"],
+  [/\b(wget|curl|tftp|ftpget|scp|retr|get)\b/i, "T1105", "medium"],
   [/\bchmod\s+(\+x|[0-7]{3,4})\b/, "T1222.002", "medium"],
   [/\bcrontab\b|\/etc\/cron/, "T1053.003", "medium"],
   [/history\s+-c|unset\s+HISTFILE|HISTSIZE=0/, "T1070.003", "medium"],
   [/\b(useradd|adduser)\b/, "T1136.001", "medium"],
   [/authorized_keys/, "T1098.004", "medium"],
   [/^(sh|bash|dash)\b/, "T1059.004", "low"],
+  [/\b(ssh|scp|smbclient|ftp|mysql\s+-h)\b.*\b(db01|nas01|ftp01|web01|jump01|10\.20\.0\.(5|10|15|20|30))\b/i, "T1021", "high"],
 ];
 
 const WEB_LURE_PATHS = /^\/(\.git\/|backup\.zip|admin\b|wp-login\.php|\.env\b|phpmyadmin)/i;
@@ -78,6 +80,9 @@ function mapAttack(ev) {
     if (ev.status === 404 || (ev.path && WEB_LURE_PATHS.test(ev.path))) {
       add("T1595", "medium");
     }
+  }
+  if (ev.lateral_attempt) {
+    add("T1021", "high");
   }
   if (ev.event_type === "command" && ev.command) {
     for (const part of splitChain(ev.command.trim())) {

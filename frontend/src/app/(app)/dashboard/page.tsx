@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { WarningCircle } from "@phosphor-icons/react/dist/ssr";
 import { api } from "@/lib/api";
-import type { Attacker, Counted, EventRow, HoneytokensResponse, Session, Stats } from "@/lib/types";
+import type { Attacker, Counted, EventRow, HoneytokensResponse, OpsSummary, Session, Stats } from "@/lib/types";
 import { fillDays, formatDay, formatNumber, formatTime, isPrivateIp, relativeTime, visible } from "@/lib/format";
+import { getTz } from "@/lib/tz";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { AttackMatrix, tacticLabel } from "@/components/attack-matrix";
 import { DayBars } from "@/components/day-bars";
@@ -79,6 +80,7 @@ export default async function OverviewPage({
   searchParams: Promise<{ from?: string; to?: string }>;
 }) {
   const sp = await searchParams;
+  const tz = await getTz();
   const nowDate = new Date();
   const todayUtc = new Date(Date.UTC(nowDate.getUTCFullYear(), nowDate.getUTCMonth(), nowDate.getUTCDate()));
   let toD = parseDay(sp.to) ?? todayUtc;
@@ -101,6 +103,7 @@ export default async function OverviewPage({
   let adaptive: AdaptiveStats | null = null;
   let crdt: CrdtSummary | null = null;
   let honeytokens: HoneytokensResponse | null = null;
+  let ops: OpsSummary | null = null;
   try {
     adaptive = await api<AdaptiveStats>("/adaptive/stats");
   } catch {
@@ -116,6 +119,33 @@ export default async function OverviewPage({
   } catch {
     honeytokens = null;
   }
+  try {
+    ops = await api<OpsSummary>("/ops");
+  } catch {
+    ops = null;
+  }
+
+  const sidecarDown = ops?.sidecar?.model_loaded ? 0 : 1;
+  const fallbackRate = ops?.fallback_rate ?? 0;
+  const fallbackPenalty = ops ? Math.min(25, Math.round(fallbackRate * 50)) : 0;
+  const crdtDown = crdt
+    ? Math.max(0, crdt.nodes_total - crdt.nodes_up)
+    : ops
+      ? Math.max(0, ops.crdt.nodes_total - ops.crdt.nodes_up)
+      : 0;
+  const crdtPenalty = 15 * crdtDown;
+  const collectorLagging = Boolean(ops && ops.collector_sources.some((s) => s.lag_s != null && s.lag_s > 120));
+  const lagPenalty = collectorLagging ? 15 : 0;
+  const backupStale = !ops || ops.last_backup_age_s == null || ops.last_backup_age_s > 86400;
+  const backupPenalty = backupStale ? 10 : 0;
+  const hitTokens = honeytokens ? honeytokens.tokens.filter((t) => t.hit).length : 0;
+  const tokenPenalty = Math.min(20, 5 * hitTokens);
+  const postureScore = Math.max(
+    0,
+    100 - 20 * sidecarDown - fallbackPenalty - crdtPenalty - lagPenalty - backupPenalty - tokenPenalty
+  );
+  const postureTone = postureScore >= 80 ? "text-ok" : postureScore >= 50 ? "text-warn" : "text-danger";
+
   const techniques = new Map<string, { id: string; name: string; tactics: string[]; count: number }>();
   const bump = (t: { id: string; name: string; tactics: string[] }, by: number) => {
     const cur = techniques.get(t.id) ?? { ...t, count: 0 };
@@ -144,15 +174,16 @@ export default async function OverviewPage({
   const active24 = attackers.filter((a) => now - new Date(a.last_seen).getTime() < 86_400_000).length;
   const busiest = attackers.reduce<Attacker | null>((m, a) => (!m || a.events > m.events ? a : m), null);
 
+  const tzOffsetH = tz === "PKT" ? 5 : 0;
   const hours = Array.from({ length: 24 }, () => 0);
   for (const e of events) {
     const h = new Date(e.timestamp).getUTCHours();
-    if (!Number.isNaN(h)) hours[h] += 1;
+    if (!Number.isNaN(h)) hours[(h + tzOffsetH) % 24] += 1;
   }
 
   const pairMap = new Map<string, Pair>();
   for (const e of events) {
-        if (e.username == null || e.password == null) continue;
+    if (e.username == null || e.password == null) continue;
     const key = `${e.username}\u0000${e.password}`;
     const cur = pairMap.get(key) ?? { user: e.username, pass: e.password, count: 0, worked: false };
     cur.count += 1;
@@ -171,8 +202,17 @@ export default async function OverviewPage({
   return (
     <div className="mx-auto max-w-7xl space-y-6">
       <AutoRefresh seconds={30} />
-      <PageHeader title="Overview" subtitle="Times are UTC. The page refreshes by itself.">
-        <p className="text-xs text-faint">Updated {formatTime(new Date())} UTC</p>
+      <PageHeader title="Overview" subtitle={`Times are in ${tz}. Auto-refreshes every 30s.`}>
+        <div className="flex flex-wrap items-center gap-3">
+          <a
+            href="/api/stix"
+            download="guardnet-stix-2.1.json"
+            className="smooth rounded-md border border-line-strong bg-surface px-3 py-1.5 text-xs font-medium text-fg hover:bg-surface-2"
+          >
+            Export STIX 2.1
+          </a>
+          <p className="text-xs text-faint">Updated {formatTime(new Date(), tz, true)}</p>
+        </div>
       </PageHeader>
 
       <p className="max-w-3xl text-base text-muted">
@@ -207,6 +247,60 @@ export default async function OverviewPage({
         <StatCell href="/dashboard/sessions?login=success" label="Logins that worked" value={formatNumber(breached.length)} note="got into a decoy shell" alert={breached.length > 0} />
         <StatCell href="/dashboard/mitre" label="ATT&CK techniques" value={formatNumber(techniques.size)} note="distinct techniques seen" className="col-span-2 lg:col-span-1" />
       </div>
+
+      <Panel
+        title="Honeynet Posture Score"
+        hint="Deterministic health &amp; exposure formula computed from live cluster state"
+      >
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-baseline gap-3">
+            <span className={`font-mono text-4xl font-semibold tabular-nums ${postureTone}`}>{postureScore}</span>
+            <span className="text-sm text-faint">/ 100</span>
+          </div>
+          <div className="grid flex-1 gap-2 sm:grid-cols-3 lg:grid-cols-6 text-xs">
+            <div className="rounded border border-line bg-bg px-3 py-2">
+              <div className="text-faint">RL Sidecar</div>
+              <div className={`mt-1 font-mono ${sidecarDown ? "text-danger" : "text-ok"}`}>
+                {sidecarDown ? "-20 (down)" : "0 (loaded)"}
+              </div>
+            </div>
+            <div className="rounded border border-line bg-bg px-3 py-2">
+              <div className="text-faint">Fallback rate</div>
+              <div className={`mt-1 font-mono ${fallbackPenalty > 0 ? "text-warn" : "text-ok"}`}>
+                -{fallbackPenalty} ({(fallbackRate * 100).toFixed(0)}%)
+              </div>
+            </div>
+            <div className="rounded border border-line bg-bg px-3 py-2">
+              <div className="text-faint">CRDT mesh</div>
+              <div className={`mt-1 font-mono ${crdtPenalty > 0 ? "text-danger" : "text-ok"}`}>
+                -{crdtPenalty} ({crdtDown} down)
+              </div>
+            </div>
+            <div className="rounded border border-line bg-bg px-3 py-2">
+              <div className="text-faint">Collector lag</div>
+              <div className={`mt-1 font-mono ${lagPenalty > 0 ? "text-danger" : "text-ok"}`}>
+                -{lagPenalty} ({collectorLagging ? ">120s" : "ok"})
+              </div>
+            </div>
+            <div className="rounded border border-line bg-bg px-3 py-2">
+              <div className="text-faint">Mongo backup</div>
+              <div className={`mt-1 font-mono ${backupPenalty > 0 ? "text-warn" : "text-ok"}`}>
+                -{backupPenalty} ({backupStale ? ">24h/none" : "fresh"})
+              </div>
+            </div>
+            <div className="rounded border border-line bg-bg px-3 py-2">
+              <div className="text-faint">Tokens hit</div>
+              <div className={`mt-1 font-mono ${tokenPenalty > 0 ? "text-danger" : "text-ok"}`}>
+                -{tokenPenalty} ({hitTokens} hit)
+              </div>
+            </div>
+          </div>
+        </div>
+        <p className="mt-3 font-mono text-[11px] text-faint">
+          Formula: 100 - 20(sidecar down) - min(25, round(fallback_rate * 50)) - 15(CRDT nodes down) - 15(lag &gt; 120s) - 10(backup &gt; 24h) - min(20, 5 * hit_tokens)
+        </p>
+      </Panel>
+
       <div className="grid gap-6 lg:grid-cols-2">
         <Panel title="Adaptive engine" hint="PPO decisions on finished SSH sessions">
           {adaptive === null ? (
@@ -382,7 +476,7 @@ export default async function OverviewPage({
         <Panel title="How far attackers got" hint="sessions">
           {sessions.length === 0 ? <Empty title="No session yet" /> : <Funnel steps={funnel} />}
         </Panel>
-        <Panel title="When attacks happen" hint="hour of day, UTC">
+        <Panel title="When attacks happen" hint={`hour of day, ${tz}`}>
           <HourHeat hours={hours} sample={events.length} />
         </Panel>
         <Panel title="Logins tried together" hint="username / password" flush>
@@ -404,7 +498,7 @@ export default async function OverviewPage({
               <table className="w-full min-w-[720px] text-left text-sm">
                 <thead className="border-b border-line text-xs text-faint">
                   <tr>
-                    <th className="px-4 py-2 font-normal">Time (UTC)</th>
+                    <th className="px-4 py-2 font-normal">Time ({tz})</th>
                     <th className="px-4 py-2 font-normal">Decoy</th>
                     <th className="px-4 py-2 font-normal">Event</th>
                     <th className="px-4 py-2 font-normal">Source</th>
@@ -415,7 +509,7 @@ export default async function OverviewPage({
                 <tbody className="divide-y divide-line">
                   {recent.map((e) => (
                     <tr key={e._id} className="smooth hover:bg-surface-2">
-                      <td className="whitespace-nowrap px-4 py-3 text-muted">{formatTime(e.timestamp)}</td>
+                      <td className="whitespace-nowrap px-4 py-3 text-muted">{formatTime(e.timestamp, tz)}</td>
                       <td className="px-4 py-3"><DecoyBadge decoy={e.decoy} /></td>
                       <td className="px-4 py-3">{e.event_type.replace(/_/g, " ")}</td>
                       <td className="px-4 py-3 font-mono text-xs">

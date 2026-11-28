@@ -8,7 +8,7 @@ import { Empty, PageHeader, Panel, ScannerBadge, decoyColor, decoyLabel } from "
 
 export const metadata: Metadata = { title: "Attackers" };
 
-const DECOYS = ["cowrie", "web-portal", "heralding", "dionaea"];
+const DECOYS = ["cowrie", "db01", "web-portal", "ftp01", "nas01", "heralding", "dionaea"];
 
 export default async function AttackersPage() {
   const [attackers, sessions] = await Promise.all([

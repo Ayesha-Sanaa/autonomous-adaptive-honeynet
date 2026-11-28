@@ -3,21 +3,9 @@ export type Counted = { value: string; count: number };
 export type DayPoint = { day: string; count: number };
 export type DayDecoyPoint = { day: string; decoy: string; count: number };
 
-export type Stats = {
-  total: number;
-  by_decoy: Counted[];
-  by_event_type: Counted[];
-  top_src_ip: Counted[];
-  top_usernames: Counted[];
-  top_passwords: Counted[];
-  top_commands: Counted[];
-  by_day: DayPoint[];
-  by_day_decoy?: DayDecoyPoint[];
-};
-
 export type EventRow = {
   _id: string;
-  id: string;
+  id?: string;
   decoy: string;
   protocol: string;
   event_type: string;
@@ -28,7 +16,22 @@ export type EventRow = {
   command?: string;
   success?: boolean;
   session?: string;
+  lateral_attempt?: boolean;
+  lateral_target?: string;
+  honeytoken?: { id: string; planted_in: string; kind: string; matched_field: string } | null;
   attack: { id: string; name: string; tactics: string[] }[];
+};
+
+export type Stats = {
+  total: number;
+  by_decoy: Counted[];
+  by_event_type: Counted[];
+  top_src_ip: Counted[];
+  top_usernames: Counted[];
+  top_passwords: Counted[];
+  top_commands: Counted[];
+  by_day: DayPoint[];
+  by_day_decoy?: DayDecoyPoint[];
 };
 
 export type Attacker = {
@@ -48,6 +51,46 @@ export type SessionActor = {
   skill_level: "low" | "medium" | "high" | string;
 };
 
+export type DecisionRow = {
+  _id: string;
+  timestamp: string;
+  phase?: "live" | "final";
+  seq?: number | null;
+  latency_ms?: number | null;
+  arm?: string;
+  action: string;
+  raw_action?: string;
+  fallback?: boolean;
+  skill_mask_applied?: boolean;
+  top_reasons?: string[];
+  applied_action?: { type?: string; verified?: boolean; applied_at?: string; planted_path?: string };
+};
+
+export type LateralRow = {
+  _id: string;
+  session: string | null;
+  src_ip: string | null;
+  source_host: string;
+  target_host: string;
+  protocol: string;
+  command: string;
+  timestamp: string;
+};
+
+export type CampaignRow = {
+  _id: string;
+  id: string;
+  reason: string;
+  reasons: string[];
+  sessions: string[];
+  session_count: number;
+  src_ips: string[];
+  decoys: string[];
+  techniques: { id: string; name: string }[];
+  first_seen: string;
+  last_seen: string;
+};
+
 export type Session = {
   session: string;
   decoy: string;
@@ -62,6 +105,9 @@ export type Session = {
   techniques?: { id: string; name: string; tactics: string[]; events?: number }[];
   actor?: SessionActor;
   arm?: string | null;
+  decisions?: DecisionRow[];
+  lateral?: LateralRow[];
+  events_detail?: EventRow[];
 };
 
 export type HoneytokenEntry = {
@@ -72,12 +118,21 @@ export type HoneytokenEntry = {
   usable_on: string[];
   hit_count: number;
   hit: boolean;
-  last_hit?: { src_ip?: string; decoy?: string; timestamp?: string; matched_field?: string } | null;
+  last_hit?: { src_ip?: string; decoy?: string; timestamp?: string; matched_field?: string; session?: string } | null;
 };
 
 export type HoneytokensResponse = {
   tokens: HoneytokenEntry[];
-  recent_hits: { token_id: string; planted_in: string; src_ip?: string; decoy: string; timestamp: string; matched_field: string }[];
+  recent_hits: {
+    _id?: string;
+    token_id: string;
+    planted_in: string;
+    src_ip?: string;
+    decoy: string;
+    session?: string;
+    timestamp: string;
+    matched_field: string;
+  }[];
 };
 
 export type OpsSummary = {
@@ -96,12 +151,15 @@ export type Role = "admin" | "analyst";
 
 export type User = {
   username: string;
+  name?: string;
+  email?: string | null;
   role: Role;
+  status?: "active" | "invited" | "disabled";
+  disabled?: boolean;
   must_change_password?: boolean;
   created_at?: string;
   last_login?: string | null;
+  invite_expires_at?: string | null;
 };
-
-export type PendingRequest = { username: string; reason: string; created_at: string };
 
 export type AuditRow = { time: string; actor: string; action: string; target: string; detail: string | null };

@@ -6,6 +6,9 @@ const NORMALIZERS = {
   "web-portal": require("./normalizers/web-portal"),
   heralding: require("./normalizers/heralding"),
   dionaea: require("./normalizers/dionaea"),
+  ftp: require("./normalizers/ftp"),
+  smb: require("./normalizers/smb"),
+  mariadb: require("./normalizers/mariadb"),
 };
 
 function readRecords(file, lines) {

@@ -5,16 +5,15 @@ import { getCurrentUser } from "@/lib/api";
 import { LogoMark } from "@/components/logo";
 import { LoginForm } from "./login-form";
 import { HexField } from "./hex-field";
-import { TrapField } from "./trap-field";
 import "./login.css";
 
 export const metadata: Metadata = { title: "Sign in" };
 
 const SERVICES = [
-  { name: "cowrie", what: "Fake SSH server", color: "#2dd4bf" },
-  { name: "web portal", what: "Fake admin login page", color: "#a3e635" },
-  { name: "heralding", what: "Fake FTP and Telnet", color: "#38bdf8" },
-  { name: "dionaea", what: "Fake Windows file share", color: "#f472b6" },
+  { name: "cowrie", what: "SSH jump01 & db01", color: "#2dd4bf" },
+  { name: "web-portal", what: "Alder Freight login", color: "#a3e635" },
+  { name: "ftp01 / nas01", what: "FTP & SMB file shares", color: "#fbbf24" },
+  { name: "mariadb / legacy", what: "Inventory DB & Telnet", color: "#34d399" },
 ];
 
 function LoginBrand({ tagline = false }: { tagline?: boolean }) {
@@ -32,8 +31,13 @@ function LoginBrand({ tagline = false }: { tagline?: boolean }) {
   );
 }
 
-export default async function LoginPage() {
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ activated?: string }>;
+}) {
   if (await getCurrentUser()) redirect("/dashboard");
+  const sp = await searchParams;
 
   return (
     <main className="relative grid min-h-screen overflow-hidden lg:grid-cols-2">
@@ -41,30 +45,31 @@ export default async function LoginPage() {
         <HexField />
         <div
           className="absolute inset-0"
-          style={{ background: "linear-gradient(to right, rgba(17,21,28,0.35), rgba(17,21,28,0.8))" }}
+          style={{ background: "linear-gradient(to right, rgba(17,21,28,0.45), rgba(17,21,28,0.85))" }}
         />
       </div>
 
       <section className="relative z-10 hidden flex-col p-12 lg:flex">
-        <div className="pointer-events-none absolute inset-0"><TrapField /></div>
-
-        <div className="relative"><LoginBrand tagline /></div>
+        <div className="relative flex items-center justify-between">
+          <LoginBrand tagline />
+          <Link href="/" className="text-xs text-muted hover:text-fg whitespace-nowrap shrink-0">
+            Architecture
+          </Link>
+        </div>
 
         <div className="relative mt-16 max-w-xl">
-          <h1 className="text-5xl font-semibold leading-tight tracking-tight xl:text-6xl">Let them in. Watch everything.</h1>
+          <h1 className="text-5xl font-semibold leading-tight tracking-tight xl:text-6xl">
+            Let them in. Watch everything.
+          </h1>
           <p className="mt-4 max-w-md text-base text-muted">
-            Decoy systems that look real, record every move, and change on their own.
+            Instrumented decoys running behind HAProxy, mapped live to MITRE ATT&amp;CK and adapted safely by a constrained policy sidecar.
           </p>
         </div>
 
-        <ul className="relative mt-auto grid grid-cols-2 gap-x-8 gap-y-4 xl:grid-cols-4">
-          {SERVICES.map((s, i) => (
-            <li key={s.name} className="text-xs">
-              <p className="flex items-center gap-2 font-mono" style={{ color: s.color }}>
-                <span
-                  className="dot-pulse size-2 rounded-full"
-                  style={{ backgroundColor: s.color, animationDelay: `${i * 400}ms` }}
-                />
+        <ul className="relative mt-auto grid grid-cols-2 gap-6 xl:grid-cols-4">
+          {SERVICES.map((s) => (
+            <li key={s.name} className="border-t border-line pt-3 text-xs">
+              <p className="font-mono font-medium" style={{ color: s.color }}>
                 {s.name}
               </p>
               <p className="mt-1 text-muted">{s.what}</p>
@@ -74,19 +79,22 @@ export default async function LoginPage() {
       </section>
 
       <section className="relative z-10 flex items-center justify-center px-6 py-12">
-        <div className="card-rise w-full max-w-sm">
-          <div className="glow-border rounded-2xl p-px">
-          <div className="rounded-2xl bg-surface/95 p-8 backdrop-blur">
-            <div className="mb-8 lg:hidden"><LoginBrand /></div>
-            <h2 className="text-2xl font-semibold">Welcome back</h2>
-            <p className="mt-2 text-sm text-muted">Sign in to see what the decoys caught.</p>
-            <LoginForm />
-            <p className="mt-6 text-center text-sm text-muted">
-              Need access?{" "}
-              <Link href="/signup" className="smooth font-medium text-brand underline decoration-brand/40 underline-offset-4 hover:decoration-brand">Request an account</Link>
-            </p>
-          </div>
-          </div>
+        <div className="w-full max-w-sm rounded-xl border border-line bg-surface p-8">
+          <div className="mb-8 lg:hidden"><LoginBrand /></div>
+          <h2 className="text-2xl font-semibold">Sign in</h2>
+          <p className="mt-2 text-sm text-muted">Use your analyst email or username to open the telemetry console.</p>
+
+          {sp.activated === "1" && (
+            <div role="status" className="mt-4 rounded-md border border-ok/40 bg-ok/10 px-3 py-2.5 text-sm text-ok">
+              Account activated. Sign in with your new password.
+            </div>
+          )}
+
+          <LoginForm />
+
+          <p className="mt-6 border-t border-line pt-4 text-center text-xs text-faint">
+            Accounts are invite-only. Ask an administrator for a one-time onboarding link.
+          </p>
         </div>
       </section>
     </main>
