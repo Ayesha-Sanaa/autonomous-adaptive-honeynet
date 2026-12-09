@@ -4,7 +4,9 @@ import { api } from "@/lib/api";
 import type { CampaignRow } from "@/lib/types";
 import { formatTime } from "@/lib/format";
 import { getTz } from "@/lib/tz";
-import { DecoyBadge, Empty, PageHeader, Panel, TechniqueChip } from "@/components/ui";
+import { DecoyBadge, Empty, PageHeader, Panel, StatCell, TechniqueChip } from "@/components/ui";
+import GlowCard from "@/components/GlowCard";
+import CampaignSignals from "@/components/campaign-signals";
 
 export const metadata: Metadata = { title: "Campaigns" };
 
@@ -32,17 +34,23 @@ export default async function CampaignsPage() {
         subtitle="Sessions clustered automatically when they share honeytokens, command prefixes, password sequences, or SSH HASSH fingerprints."
       />
 
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line lg:grid-cols-4">
+        <StatCell label="Campaigns" value={String(campaigns.length)} note="clusters of related sessions" />
+        <StatCell label="Sessions grouped" value={String(campaigns.reduce((n, c) => n + c.session_count, 0))} note="linked by shared behaviour" />
+        <StatCell label="Source addresses" value={String(new Set(campaigns.flatMap((c) => c.src_ips)).size)} note="distinct attackers involved" />
+        <StatCell label="Techniques seen" value={String(new Set(campaigns.flatMap((c) => c.techniques.map((t) => t.id))).size)} note="MITRE ATT&CK, across campaigns" />
+      </div>
+
       <Panel title={`Detected campaigns (${campaigns.length})`} hint={`times in ${tz}`} flush>
         {failed ? (
           <p className="px-4 py-4 text-sm text-danger">Could not load campaign clusters from the API.</p>
         ) : campaigns.length === 0 ? (
-          <Empty title="No multi-session campaigns grouped yet">
-            Campaigns appear when two or more real sessions share a honeytoken, command sequence, password list, or HASSH fingerprint window.
-          </Empty>
+          <CampaignSignals />
         ) : (
-          <div className="divide-y divide-line">
+          <div className="space-y-4 p-4">
             {campaigns.map((c) => (
-              <div key={c.id} className="space-y-3 p-5 hover:bg-surface-2/40">
+              <GlowCard key={c.id}>
+              <div className="space-y-3 p-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-3">
                     <span className="font-mono text-sm font-semibold text-brand">{c.id}</span>
@@ -79,6 +87,7 @@ export default async function CampaignsPage() {
                   </div>
                 )}
               </div>
+              </GlowCard>
             ))}
           </div>
         )}

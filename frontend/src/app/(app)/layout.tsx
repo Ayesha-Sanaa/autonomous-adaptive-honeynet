@@ -14,7 +14,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const tz = await getTz();
 
   return (
-    <div className="flex min-h-screen">
+    <div className="relative flex min-h-screen">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 top-0 h-[420px]"
+        style={{ background: "radial-gradient(50% 100% at 70% 0%, rgba(229,169,61,0.06), transparent 70%)" }}
+      />
       <a
         href="#content"
         className="sr-only rounded-md bg-brand px-3 py-2 text-sm font-semibold text-bg focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50"
@@ -22,9 +27,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         Skip to content
       </a>
       <Sidebar user={user} tz={tz} />
-      <main id="content" className="min-w-0 flex-1 px-6 py-8 lg:px-10">
-        <DemoBanner isDemo={isDemo} />
-        {children}
+      <main id="content" className="relative min-w-0 flex-1 px-6 py-8 lg:px-10">
+        <div className="mx-auto w-full max-w-[1500px]">
+          <DemoBanner isDemo={isDemo} />
+          {children}
+        </div>
       </main>
     </div>
   );

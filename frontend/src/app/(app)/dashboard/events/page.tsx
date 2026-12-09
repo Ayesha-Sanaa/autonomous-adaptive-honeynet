@@ -9,6 +9,16 @@ import LiveFeed from "./live-feed";
 
 export const metadata: Metadata = { title: "Live Events Log" };
 
+const EV: Record<string, string> = {
+  connect: "#8ba3c7",
+  session_end: "#6f7a8a",
+  request: "#5cc98a",
+  login_attempt: "#e5a93d",
+  login_success: "#f0616d",
+  command: "#e7eaf0",
+};
+const evColor = (t: string) => EV[t] ?? (t.includes("login") ? "#e5a93d" : t.includes("command") ? "#e7eaf0" : "#9aa4b2");
+
 export default async function EventsPage({
   searchParams,
 }: {
@@ -50,7 +60,11 @@ export default async function EventsPage({
                   <tr key={e._id} className="smooth hover:bg-surface-2">
                     <td className="whitespace-nowrap px-4 py-3 text-muted">{formatTime(e.timestamp, tz)}</td>
                     <td className="px-4 py-3"><DecoyBadge decoy={e.decoy} /></td>
-                    <td className="px-4 py-3 font-mono text-xs">{e.event_type.replace(/_/g, " ")}</td>
+                    <td className="px-4 py-3">
+                      <span className="inline-flex rounded-md px-2 py-0.5 font-mono text-xs" style={{ color: evColor(e.event_type), background: `${evColor(e.event_type)}1a` }}>
+                        {e.event_type.replace(/_/g, " ")}
+                      </span>
+                    </td>
                     <td className="px-4 py-3 font-mono text-xs">
                       {e.src_ip ? (
                         <Link href={`/dashboard/attackers/${encodeURIComponent(e.src_ip)}`} className="hover:underline">

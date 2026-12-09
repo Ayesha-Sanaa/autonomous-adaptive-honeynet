@@ -3,7 +3,7 @@ import { api } from "@/lib/api";
 import type { Attacker } from "@/lib/types";
 import { formatNumber } from "@/lib/format";
 import { PageHeader, Panel, StatCell, TechniqueChip, Empty } from "@/components/ui";
-import { AttackMatrix, tacticLabel } from "@/components/attack-matrix";
+import { AttackMatrix, KillChain, tacticLabel } from "@/components/attack-matrix";
 
 export const metadata: Metadata = { title: "ATT&CK Coverage" };
 
@@ -42,12 +42,16 @@ export default async function MitrePage({
         subtitle="Automated mapping of adversary tactics, techniques, and procedures (TTPs) captured by honeynet sensors."
       />
 
-      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line lg:grid-cols-4">
         <StatCell label="Techniques Identified" value={formatNumber(techList.length)} note="Distinct TTP matches" />
         <StatCell label="Tactics Covered" value={formatNumber(tacticsCount)} note="Across ATT&CK matrix" />
         <StatCell label="Total Technique Hits" value={formatNumber(techList.reduce((acc, curr) => acc + curr.count, 0))} note="Telemetry mappings" />
-        <StatCell label="Framework Standard" value="MITRE ATT&CK v20.1" note="Enterprise Matrix" />
+        <StatCell label="Framework" value="v20.1" note="MITRE ATT&CK Enterprise" />
       </div>
+
+      <Panel title="Kill chain" hint="stages of an attack seen on the decoys">
+        <KillChain techniques={techList} />
+      </Panel>
 
       <Panel title="Interactive Heatmap Matrix (v20.1)">
         <p className="mb-4 text-sm text-muted">
@@ -69,7 +73,7 @@ export default async function MitrePage({
         ) : (
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {filteredTechs.map((t) => (
-              <div key={t.id} className="rounded-lg border border-line bg-surface p-4 flex flex-col justify-between gap-3">
+              <div key={t.id} className="smooth flex flex-col justify-between gap-3 rounded-xl border border-line bg-surface p-5 hover:border-brand/40 hover:shadow-[0_0_30px_-12px_rgba(229,169,61,0.5)]">
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <TechniqueChip id={t.id} name={t.name} />

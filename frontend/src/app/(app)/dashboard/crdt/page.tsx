@@ -6,6 +6,7 @@ import { formatTime, visible } from "@/lib/format";
 import { getTz } from "@/lib/tz";
 import { Empty, PageHeader, Panel } from "@/components/ui";
 import CrdtGraph from "./crdt-graph";
+import SidecarMesh from "./sidecar-mesh";
 
 export const metadata: Metadata = { title: "Shared Attacker State & Lateral Paths" };
 
@@ -142,17 +143,7 @@ export default async function CrdtPage() {
             title={`Sidecars (${data.nodes_up} of ${data.nodes_total} reachable)`}
             hint="Each sidecar reports how many attacker IPs it knows about"
           >
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
-              {data.nodes.map((n) => (
-                <div key={n.name}>
-                  <div className="text-xs text-faint">{n.name}</div>
-                  <div className="mt-1 font-mono text-3xl tabular-nums">{n.up ? n.ips : "-"}</div>
-                  <div className={`mt-1 text-xs ${n.up ? "text-muted" : "text-danger"}`}>
-                    {n.up ? "IPs known" : "Unreachable"}
-                  </div>
-                </div>
-              ))}
-            </div>
+            <SidecarMesh nodes={data.nodes} />
           </Panel>
 
           <Panel title="Who saw whom" hint="Each curve joins an attacker IP to a decoy that recorded it. Colour shows highest level reached.">

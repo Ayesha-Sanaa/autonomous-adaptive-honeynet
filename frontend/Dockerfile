@@ -1,11 +1,12 @@
 FROM docker.io/library/node:20-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json* ./
-RUN npm ci --ignore-scripts
+RUN npm install --ignore-scripts --legacy-peer-deps
 FROM docker.io/library/node:20-alpine AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
+ENV NODE_OPTIONS=--max-old-space-size=3072
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 FROM docker.io/library/node:20-alpine AS runner

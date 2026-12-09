@@ -4,7 +4,9 @@ import { api } from "@/lib/api";
 import type { HoneytokensResponse } from "@/lib/types";
 import { formatTime } from "@/lib/format";
 import { getTz } from "@/lib/tz";
-import { DecoyBadge, Empty, PageHeader, Panel } from "@/components/ui";
+import { Key } from "@phosphor-icons/react/dist/ssr";
+import { DecoyBadge, Empty, PageHeader, Panel, StatCell } from "@/components/ui";
+import GlowCard from "@/components/GlowCard";
 
 export const metadata: Metadata = { title: "Honeytokens" };
 
@@ -31,40 +33,53 @@ export default async function HoneytokensPage() {
         </Panel>
       ) : (
         <>
-          <Panel title={`Planted canary credentials (${data.tokens.length})`} hint="decoys/honeytokens.json" flush>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px] text-left text-sm">
-                <thead className="border-b border-line text-xs text-faint">
-                  <tr>
-                    <th className="px-4 py-2 font-normal">Token ID</th>
-                    <th className="px-4 py-2 font-normal">Kind</th>
-                    <th className="px-4 py-2 font-normal">Username</th>
-                    <th className="px-4 py-2 font-normal">Planted location</th>
-                    <th className="px-4 py-2 font-normal">Usable on</th>
-                    <th className="px-4 py-2 font-normal">Hits</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {data.tokens.map((t) => (
-                    <tr key={t.id} className="smooth hover:bg-surface-2">
-                      <td className="px-4 py-3 font-mono text-xs text-fg">{t.id}</td>
-                      <td className="px-4 py-3 text-xs text-muted">{t.kind}</td>
-                      <td className="px-4 py-3 font-mono text-xs">{t.username || "-"}</td>
-                      <td className="px-4 py-3 font-mono text-xs text-muted">{t.planted_in}</td>
-                      <td className="px-4 py-3 font-mono text-xs text-faint">{t.usable_on.join(", ") || "-"}</td>
-                      <td className="px-4 py-3 font-mono text-xs tabular-nums">
-                        {t.hit ? (
-                          <span className="font-semibold text-danger">HIT ({t.hit_count})</span>
-                        ) : (
-                          <span className="text-faint">0</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </Panel>
+          <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line lg:grid-cols-4">
+            <StatCell label="Baits planted" value={String(data.tokens.length)} note="canary credentials in decoys" />
+            <StatCell label="Triggered" value={String(data.tokens.filter((t) => t.hit).length)} note="used by an attacker" alert={data.tokens.some((t) => t.hit)} />
+            <StatCell label="Total hits" value={String(data.tokens.reduce((n, t) => n + t.hit_count, 0))} note="across every token" />
+            <StatCell label="Last trigger" value={data.recent_hits[0] ? formatTime(data.recent_hits[0].timestamp, tz, true) : "none yet"} note={data.recent_hits[0] ? data.recent_hits[0].token_id : "all baits untouched"} />
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {data.tokens.map((t) => (
+              <GlowCard key={t.id} className="h-full">
+                <span
+                  aria-hidden
+                  className="absolute inset-x-0 top-0 h-0.5"
+                  style={{ background: t.hit ? "#f0616d" : "#5cc98a", boxShadow: `0 0 14px ${t.hit ? "#f0616d" : "#5cc98a"}` }}
+                />
+                <div className="flex h-full flex-col p-6">
+                  <div className="flex items-start justify-between gap-3">
+                    <span className={`grid size-10 place-items-center rounded-xl border ${t.hit ? "border-danger/40 bg-danger/10 text-danger" : "border-ok/40 bg-ok/10 text-ok"}`}>
+                      <Key size={20} weight="fill" />
+                    </span>
+                    <span className={`inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-xs font-medium ${t.hit ? "bg-danger/15 text-danger" : "bg-ok/15 text-ok"}`}>
+                      <span className="relative flex size-1.5">
+                        {t.hit && <span className="absolute inline-flex size-full animate-ping rounded-full bg-danger opacity-70" />}
+                        <span className={`relative inline-flex size-1.5 rounded-full ${t.hit ? "bg-danger" : "bg-ok"}`} />
+                      </span>
+                      {t.hit ? `Triggered (${t.hit_count})` : "Armed"}
+                    </span>
+                  </div>
+                  <h2 className="mt-5 font-mono text-base font-semibold">{t.id}</h2>
+                  <p className="mt-1 text-xs text-muted">{t.kind}{t.username ? ` · user ${t.username}` : ""}</p>
+                  <p className="mt-4 break-all rounded-lg border border-line bg-bg px-3 py-2 font-mono text-xs text-muted">{t.planted_in}</p>
+                  <div className="mt-4 flex flex-wrap items-center gap-1.5">
+                    <span className="mr-1 text-xs text-faint">Usable on</span>
+                    {t.usable_on.length ? t.usable_on.map((u) => (
+                      <span key={u} className="rounded-full border border-line px-2 py-0.5 font-mono text-[11px] text-muted">{u}</span>
+                    )) : <span className="text-xs text-faint">-</span>}
+                  </div>
+                  {t.hit && t.last_hit?.src_ip && (
+                    <p className="mt-4 border-t border-line pt-3 text-xs text-muted">
+                      Last used by <span className="font-mono text-fg">{t.last_hit.src_ip}</span>
+                      {t.last_hit.decoy ? <> on <span className="font-mono text-fg">{t.last_hit.decoy}</span></> : null}
+                    </p>
+                  )}
+                </div>
+              </GlowCard>
+            ))}
+          </div>
 
           <Panel title={`Recent trigger log (${data.recent_hits.length})`} hint={`times in ${tz}`} flush>
             {data.recent_hits.length === 0 ? (

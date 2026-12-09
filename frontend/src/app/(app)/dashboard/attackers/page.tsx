@@ -4,7 +4,8 @@ import { api } from "@/lib/api";
 import type { Attacker, Session } from "@/lib/types";
 import { formatNumber, isPrivateIp, relativeTime } from "@/lib/format";
 import { AutoRefresh } from "@/components/auto-refresh";
-import { Empty, PageHeader, Panel, ScannerBadge, decoyColor, decoyLabel } from "@/components/ui";
+import { Empty, PageHeader, Panel, ScannerBadge, StatCell, decoyColor, decoyLabel } from "@/components/ui";
+import { AttackerOrbit } from "@/components/viz";
 
 export const metadata: Metadata = { title: "Attackers" };
 
@@ -19,11 +20,34 @@ export default async function AttackersPage() {
   const breachedIps = new Set(sessions.filter((s) => s.login_success).map((s) => s.src_ip));
   const sorted = [...attackers].sort((a, b) => b.events - a.events);
   const max = Math.max(1, ...sorted.map((a) => a.events));
+  const orbit = sorted.map((a) => ({
+    ip: a.src_ip,
+    events: a.events,
+    ageH: (now - new Date(a.last_seen).getTime()) / 3_600_000,
+    scanner: a.behaviours.some((b) => b.id === "T1595"),
+    internal: isPrivateIp(a.src_ip),
+    breached: breachedIps.has(a.src_ip),
+  }));
+  const active24 = orbit.filter((o) => o.ageH < 24).length;
+  const totalEvents = sorted.reduce((n, a) => n + a.events, 0);
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
       <AutoRefresh seconds={30} />
       <PageHeader title="Attackers" subtitle="Every address that touched a decoy, busiest first. Open one to see everything it did." />
+
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line lg:grid-cols-4">
+        <StatCell label="Attackers seen" value={formatNumber(sorted.length)} note="distinct source addresses" />
+        <StatCell label="Active in 24 hours" value={formatNumber(active24)} note="touched a decoy today" />
+        <StatCell label="Got into a decoy" value={formatNumber(breachedIps.size)} note="a login worked" alert={breachedIps.size > 0} />
+        <StatCell label="Events caused" value={formatNumber(totalEvents)} note="across all attackers" />
+      </div>
+
+      {sorted.length > 0 && (
+        <Panel title="Attacker constellation" hint="closer to the centre means more recent">
+          <AttackerOrbit attackers={orbit} />
+        </Panel>
+      )}
 
       <Panel title={`${formatNumber(sorted.length)} ${sorted.length === 1 ? "attacker" : "attackers"}`} hint="by events" flush>
         {sorted.length === 0 ? (
