@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
+import type { CSSProperties } from "react";
 import Link from "next/link";
 import { WarningCircle } from "@phosphor-icons/react/dist/ssr";
 import { api } from "@/lib/api";
-import type { Attacker, Counted, EventRow, HoneytokensResponse, Session, Stats } from "@/lib/types";
+import type { Attacker, Counted, EventRow, HoneytokensResponse, OpsSummary, Session, Stats } from "@/lib/types";
 import { fillDays, formatDay, formatNumber, formatTime, isPrivateIp, relativeTime, visible } from "@/lib/format";
+import { getTz } from "@/lib/tz";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { AttackMatrix, tacticLabel } from "@/components/attack-matrix";
 import { DayBars } from "@/components/day-bars";
@@ -73,12 +75,64 @@ function TopList({ title, rows, color }: { title: string; rows: Counted[]; color
     </div>
   );
 }
+
+function PostureRing({ score }: { score: number }) {
+  const r = 52;
+  const c = 2 * Math.PI * r;
+  const o = c * (1 - score / 100);
+  const color = score >= 80 ? "#5cc98a" : score >= 50 ? "#ec8b3c" : "#f0616d";
+  const tone = score >= 80 ? "text-ok" : score >= 50 ? "text-warn" : "text-danger";
+  const vars = { "--c": c, "--o": o } as CSSProperties;
+  return (
+    <div className="relative size-40 shrink-0">
+      <style>{`@keyframes gn-ring{from{stroke-dashoffset:var(--c)}to{stroke-dashoffset:var(--o)}}.gn-ring{animation:gn-ring 1.4s cubic-bezier(.16,1,.3,1) both}@media (prefers-reduced-motion:reduce){.gn-ring{animation:none}}`}</style>
+      <svg viewBox="0 0 120 120" className="size-full -rotate-90" aria-hidden="true">
+        <circle cx="60" cy="60" r={r} fill="none" stroke="#252c38" strokeWidth="9" />
+        <circle
+          className="gn-ring"
+          cx="60"
+          cy="60"
+          r={r}
+          fill="none"
+          stroke={color}
+          strokeWidth="9"
+          strokeLinecap="round"
+          strokeDasharray={c}
+          strokeDashoffset={o}
+          style={{ ...vars, filter: `drop-shadow(0 0 7px ${color}99)` }}
+        />
+      </svg>
+      <div className="absolute inset-0 grid place-items-center text-center">
+        <div>
+          <div className={`font-mono text-5xl font-semibold tabular-nums ${tone}`}>{score}</div>
+          <div className="mt-0.5 text-xs text-faint">out of 100</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Factor({ label, value, tone }: { label: string; value: string; tone: "ok" | "warn" | "danger" }) {
+  const text = tone === "ok" ? "text-ok" : tone === "warn" ? "text-warn" : "text-danger";
+  const dot = tone === "ok" ? "bg-ok" : tone === "warn" ? "bg-warn" : "bg-danger";
+  return (
+    <div className="smooth rounded-lg border border-line bg-bg px-3.5 py-3 hover:border-line-strong">
+      <div className="flex items-center gap-2 text-xs text-faint">
+        <span className={`size-1.5 rounded-full ${dot}`} />
+        {label}
+      </div>
+      <div className={`mt-1.5 font-mono text-sm ${text}`}>{value}</div>
+    </div>
+  );
+}
+
 export default async function OverviewPage({
   searchParams,
 }: {
   searchParams: Promise<{ from?: string; to?: string }>;
 }) {
   const sp = await searchParams;
+  const tz = await getTz();
   const nowDate = new Date();
   const todayUtc = new Date(Date.UTC(nowDate.getUTCFullYear(), nowDate.getUTCMonth(), nowDate.getUTCDate()));
   let toD = parseDay(sp.to) ?? todayUtc;
@@ -101,6 +155,7 @@ export default async function OverviewPage({
   let adaptive: AdaptiveStats | null = null;
   let crdt: CrdtSummary | null = null;
   let honeytokens: HoneytokensResponse | null = null;
+  let ops: OpsSummary | null = null;
   try {
     adaptive = await api<AdaptiveStats>("/adaptive/stats");
   } catch {
@@ -116,6 +171,33 @@ export default async function OverviewPage({
   } catch {
     honeytokens = null;
   }
+  try {
+    ops = await api<OpsSummary>("/ops");
+  } catch {
+    ops = null;
+  }
+
+  const sidecarDown = ops?.sidecar?.model_loaded ? 0 : 1;
+  const fallbackRate = ops?.fallback_rate ?? 0;
+  const fallbackPenalty = ops ? Math.min(25, Math.round(fallbackRate * 50)) : 0;
+  const crdtDown = crdt
+    ? Math.max(0, crdt.nodes_total - crdt.nodes_up)
+    : ops
+      ? Math.max(0, ops.crdt.nodes_total - ops.crdt.nodes_up)
+      : 0;
+  const crdtPenalty = 15 * crdtDown;
+  const collectorLagging = Boolean(ops && ops.collector_sources.some((s) => s.lag_s != null && s.lag_s > 120));
+  const lagPenalty = collectorLagging ? 15 : 0;
+  const backupStale = !ops || ops.last_backup_age_s == null || ops.last_backup_age_s > 86400;
+  const backupPenalty = backupStale ? 10 : 0;
+  const hitTokens = honeytokens ? honeytokens.tokens.filter((t) => t.hit).length : 0;
+  const tokenPenalty = Math.min(20, 5 * hitTokens);
+  const postureScore = Math.max(
+    0,
+    100 - 20 * sidecarDown - fallbackPenalty - crdtPenalty - lagPenalty - backupPenalty - tokenPenalty
+  );
+  const postureTone = postureScore >= 80 ? "text-ok" : postureScore >= 50 ? "text-warn" : "text-danger";
+
   const techniques = new Map<string, { id: string; name: string; tactics: string[]; count: number }>();
   const bump = (t: { id: string; name: string; tactics: string[] }, by: number) => {
     const cur = techniques.get(t.id) ?? { ...t, count: 0 };
@@ -144,15 +226,16 @@ export default async function OverviewPage({
   const active24 = attackers.filter((a) => now - new Date(a.last_seen).getTime() < 86_400_000).length;
   const busiest = attackers.reduce<Attacker | null>((m, a) => (!m || a.events > m.events ? a : m), null);
 
+  const tzOffsetH = tz === "PKT" ? 5 : 0;
   const hours = Array.from({ length: 24 }, () => 0);
   for (const e of events) {
     const h = new Date(e.timestamp).getUTCHours();
-    if (!Number.isNaN(h)) hours[h] += 1;
+    if (!Number.isNaN(h)) hours[(h + tzOffsetH) % 24] += 1;
   }
 
   const pairMap = new Map<string, Pair>();
   for (const e of events) {
-        if (e.username == null || e.password == null) continue;
+    if (e.username == null || e.password == null) continue;
     const key = `${e.username}\u0000${e.password}`;
     const cur = pairMap.get(key) ?? { user: e.username, pass: e.password, count: 0, worked: false };
     cur.count += 1;
@@ -171,11 +254,20 @@ export default async function OverviewPage({
   return (
     <div className="mx-auto max-w-7xl space-y-6">
       <AutoRefresh seconds={30} />
-      <PageHeader title="Overview" subtitle="Times are UTC. The page refreshes by itself.">
-        <p className="text-xs text-faint">Updated {formatTime(new Date())} UTC</p>
+      <PageHeader title="Overview" subtitle={`Times are in ${tz}. Auto-refreshes every 30s.`}>
+        <div className="flex flex-wrap items-center gap-3">
+          <a
+            href="/api/stix"
+            download="guardnet-stix-2.1.json"
+            className="smooth rounded-full border border-line-strong bg-surface px-4 py-2 text-xs font-medium text-fg hover:border-brand hover:text-brand"
+          >
+            Export STIX 2.1
+          </a>
+          <p className="text-xs text-faint">Updated {formatTime(new Date(), tz, true)}</p>
+        </div>
       </PageHeader>
 
-      <p className="max-w-3xl text-base text-muted">
+      <p className="max-w-3xl text-lg leading-relaxed text-muted">
         {stats.total === 0 ? (
           "Nothing has touched the decoys yet."
         ) : (
@@ -189,7 +281,7 @@ export default async function OverviewPage({
       {(breached.length > 0 || scanners.length > 0) && (
         <Link
           href={breached.length > 0 ? "/dashboard/sessions?login=success" : "/dashboard/attackers"}
-          className="smooth flex items-center gap-3 rounded-lg border border-danger/40 bg-danger/10 px-4 py-3 text-sm hover:bg-danger/20"
+          className="smooth flex items-center gap-3 rounded-xl border border-danger/40 bg-danger/10 px-5 py-3.5 text-sm hover:bg-danger/20"
         >
           <WarningCircle size={20} className="shrink-0 text-danger" />
           <span className="flex-1">
@@ -200,13 +292,34 @@ export default async function OverviewPage({
         </Link>
       )}
 
-      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line lg:grid-cols-5">
         <StatCell href="/dashboard/decoys" label="Events captured" value={formatNumber(stats.total)} note={`${formatNumber(todayCount)} today, ${stats.by_decoy.length} decoys reporting`} />
         <StatCell href="/dashboard/attackers" label="Attackers" value={formatNumber(attackers.length)} note={`${active24} active in the last 24 hours`} />
         <StatCell href="/dashboard/sessions" label="Sessions" value={formatNumber(sessions.length)} note="tracked connections" />
         <StatCell href="/dashboard/sessions?login=success" label="Logins that worked" value={formatNumber(breached.length)} note="got into a decoy shell" alert={breached.length > 0} />
         <StatCell href="/dashboard/mitre" label="ATT&CK techniques" value={formatNumber(techniques.size)} note="distinct techniques seen" className="col-span-2 lg:col-span-1" />
       </div>
+
+      <Panel
+        title="Honeynet Posture Score"
+        hint="Deterministic health &amp; exposure formula computed from live cluster state"
+      >
+        <div className="flex flex-col gap-8 lg:flex-row lg:items-center">
+          <PostureRing score={postureScore} />
+          <div className="grid flex-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <Factor label="RL Sidecar" value={sidecarDown ? "-20 (down)" : "0 (loaded)"} tone={sidecarDown ? "danger" : "ok"} />
+            <Factor label="Fallback rate" value={`-${fallbackPenalty} (${(fallbackRate * 100).toFixed(0)}%)`} tone={fallbackPenalty > 0 ? "warn" : "ok"} />
+            <Factor label="CRDT mesh" value={`-${crdtPenalty} (${crdtDown} down)`} tone={crdtPenalty > 0 ? "danger" : "ok"} />
+            <Factor label="Collector lag" value={`-${lagPenalty} (${collectorLagging ? ">120s" : "ok"})`} tone={lagPenalty > 0 ? "danger" : "ok"} />
+            <Factor label="Mongo backup" value={`-${backupPenalty} (${backupStale ? ">24h/none" : "fresh"})`} tone={backupPenalty > 0 ? "warn" : "ok"} />
+            <Factor label="Tokens hit" value={`-${tokenPenalty} (${hitTokens} hit)`} tone={tokenPenalty > 0 ? "danger" : "ok"} />
+          </div>
+        </div>
+        <p className="mt-3 font-mono text-[11px] text-faint">
+          Formula: 100 - 20(sidecar down) - min(25, round(fallback_rate * 50)) - 15(CRDT nodes down) - 15(lag &gt; 120s) - 10(backup &gt; 24h) - min(20, 5 * hit_tokens)
+        </p>
+      </Panel>
+
       <div className="grid gap-6 lg:grid-cols-2">
         <Panel title="Adaptive engine" hint="PPO decisions on finished SSH sessions">
           {adaptive === null ? (
@@ -255,39 +368,27 @@ export default async function OverviewPage({
         </Panel>
       </div>
 
-      <Panel title="Honeytokens" hint="fake decoy credentials &amp; leak attribution" flush>
+      <Panel title="Honeytokens" hint="fake decoy credentials &amp; leak attribution">
         {honeytokens === null ? (
-          <p className="px-4 py-4 text-sm text-muted">Honeytoken data is not available right now.</p>
+          <p className="text-sm text-muted">Honeytoken data is not available right now.</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left text-sm">
-              <thead className="border-b border-line text-xs text-faint">
-                <tr>
-                  <th className="px-4 py-2 font-normal">Token ID</th>
-                  <th className="px-4 py-2 font-normal">Username</th>
-                  <th className="px-4 py-2 font-normal">Planted in</th>
-                  <th className="px-4 py-2 font-normal">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {honeytokens.tokens.map((t) => (
-                  <tr key={t.id} className="smooth hover:bg-surface-2">
-                    <td className="px-4 py-2.5 font-mono text-xs">{t.id}</td>
-                    <td className="px-4 py-2.5 font-mono text-xs">{t.username || "-"}</td>
-                    <td className="px-4 py-2.5 font-mono text-xs text-muted">{t.planted_in}</td>
-                    <td className="px-4 py-2.5 text-xs">
-                      {t.hit ? (
-                        <span className="rounded border border-danger/40 bg-danger/10 px-2 py-0.5 font-medium text-danger">
-                          HIT ({t.hit_count})
-                        </span>
-                      ) : (
-                        <span className="text-faint">not hit</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {honeytokens.tokens.map((t) => (
+              <Link
+                key={t.id}
+                href="/dashboard/honeytokens"
+                className="smooth flex items-center gap-3 rounded-lg border border-line bg-bg px-3.5 py-3 hover:border-line-strong"
+              >
+                <span className={`size-2 shrink-0 rounded-full ${t.hit ? "animate-pulse bg-danger" : "bg-ok"}`} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-mono text-xs">{t.id}</span>
+                  <span className="block truncate text-[11px] text-faint">{t.planted_in}</span>
+                </span>
+                <span className={`text-xs ${t.hit ? "font-medium text-danger" : "text-faint"}`}>
+                  {t.hit ? `hit ${t.hit_count}` : "armed"}
+                </span>
+              </Link>
+            ))}
           </div>
         )}
       </Panel>
@@ -382,7 +483,7 @@ export default async function OverviewPage({
         <Panel title="How far attackers got" hint="sessions">
           {sessions.length === 0 ? <Empty title="No session yet" /> : <Funnel steps={funnel} />}
         </Panel>
-        <Panel title="When attacks happen" hint="hour of day, UTC">
+        <Panel title="When attacks happen" hint={`hour of day, ${tz}`}>
           <HourHeat hours={hours} sample={events.length} />
         </Panel>
         <Panel title="Logins tried together" hint="username / password" flush>
@@ -404,7 +505,7 @@ export default async function OverviewPage({
               <table className="w-full min-w-[720px] text-left text-sm">
                 <thead className="border-b border-line text-xs text-faint">
                   <tr>
-                    <th className="px-4 py-2 font-normal">Time (UTC)</th>
+                    <th className="px-4 py-2 font-normal">Time ({tz})</th>
                     <th className="px-4 py-2 font-normal">Decoy</th>
                     <th className="px-4 py-2 font-normal">Event</th>
                     <th className="px-4 py-2 font-normal">Source</th>
@@ -415,7 +516,7 @@ export default async function OverviewPage({
                 <tbody className="divide-y divide-line">
                   {recent.map((e) => (
                     <tr key={e._id} className="smooth hover:bg-surface-2">
-                      <td className="whitespace-nowrap px-4 py-3 text-muted">{formatTime(e.timestamp)}</td>
+                      <td className="whitespace-nowrap px-4 py-3 text-muted">{formatTime(e.timestamp, tz)}</td>
                       <td className="px-4 py-3"><DecoyBadge decoy={e.decoy} /></td>
                       <td className="px-4 py-3">{e.event_type.replace(/_/g, " ")}</td>
                       <td className="px-4 py-3 font-mono text-xs">

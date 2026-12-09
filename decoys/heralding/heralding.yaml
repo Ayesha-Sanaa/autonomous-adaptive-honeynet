@@ -44,11 +44,15 @@ spec:
               port: 21
             initialDelaySeconds: 5
             periodSeconds: 10
+            timeoutSeconds: 4
+            failureThreshold: 4
           livenessProbe:
             tcpSocket:
               port: 21
             initialDelaySeconds: 15
             periodSeconds: 20
+            timeoutSeconds: 4
+            failureThreshold: 4
           volumeMounts:
             - name: tmp
               mountPath: /tmp/heralding
@@ -70,7 +74,7 @@ spec:
             - name: NORMALIZER
               value: heralding
             - name: PEERS
-              value: http://cowrie-crdt:7000,http://web-portal-crdt:7000,http://dionaea-crdt:7000
+              value: http://cowrie-crdt:7000,http://web-portal-crdt:7000,http://dionaea-crdt:7000,http://ftp01-crdt:7000,http://nas01-crdt:7000
             - name: STATE_FILE
               value: /crdt-state/heralding.json
             - name: CRDT_TOKEN

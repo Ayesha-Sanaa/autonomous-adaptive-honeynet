@@ -2,10 +2,14 @@ resources:
   - k8s/namespace.yaml
   - k8s/network-policies.yaml
   - decoys/cowrie/cowrie.yaml
+  - decoys/cowrie/cowrie-db01.yaml
   - decoys/web-portal/capture.yaml
   - decoys/web-portal/web-portal.yaml
   - decoys/heralding/heralding.yaml
   - decoys/dionaea/dionaea.yaml
+  - decoys/ftp/ftp.yaml
+  - decoys/smb/smb.yaml
+  - decoys/mariadb/mariadb.yaml
   - backend/deploy/mongodb.yaml
   - backend/deploy/mongodb-backup-cronjob.yaml
   - backend/deploy/collector.yaml
@@ -13,6 +17,7 @@ resources:
   - rl/deploy/sidecar.yaml
   - haproxy/haproxy.yaml
   - decoys/crdt-services.yaml
+  - frontend/deploy/frontend.yaml
 configMapGenerator:
   - name: backend-code
     namespace: honeynet

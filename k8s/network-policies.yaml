@@ -9,7 +9,7 @@ spec:
     matchExpressions:
       - key: app
         operator: In
-        values: [cowrie, dionaea, heralding, web-portal, backend]
+        values: [cowrie, cowrie-db01, dionaea, heralding, web-portal, backend, ftp01, nas01, mariadb]
   policyTypes: [Ingress, Egress]
 ---
 # HAProxy is the only way in from outside the decoy group
@@ -22,6 +22,25 @@ spec:
   podSelector:
     matchLabels:
       app: cowrie
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: haproxy
+      ports:
+        - protocol: TCP
+          port: 2222
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-haproxy-to-cowrie-db01
+  namespace: honeynet
+spec:
+  podSelector:
+    matchLabels:
+      app: cowrie-db01
   policyTypes: [Ingress]
   ingress:
     - from:
@@ -54,6 +73,25 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
+  name: allow-haproxy-to-ftp01
+  namespace: honeynet
+spec:
+  podSelector:
+    matchLabels:
+      app: ftp01
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: haproxy
+      ports:
+        - protocol: TCP
+          port: 2121
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
   name: allow-haproxy-to-heralding
   namespace: honeynet
 spec:
@@ -75,6 +113,25 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
+  name: allow-haproxy-to-nas01
+  namespace: honeynet
+spec:
+  podSelector:
+    matchLabels:
+      app: nas01
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: haproxy
+      ports:
+        - protocol: TCP
+          port: 4445
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
   name: allow-haproxy-to-dionaea
   namespace: honeynet
 spec:
@@ -90,6 +147,24 @@ spec:
       ports:
         - protocol: TCP
           port: 445
+---
+# Strict MariaDB isolation: ingress from HAProxy on 3306 only, egress denied by decoys-default-deny
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-haproxy-to-mariadb
+  namespace: honeynet
+spec:
+  podSelector:
+    matchLabels:
+      app: mariadb
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: haproxy
+      ports:
         - protocol: TCP
           port: 3306
 ---
@@ -132,7 +207,7 @@ spec:
         - protocol: TCP
           port: 3000
 ---
-# CRDT sidecars share state on port 7000 between the four decoy pods; the API reads it
+# CRDT sidecars share state on port 7000 between decoy pods; the API reads it
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -143,7 +218,7 @@ spec:
     matchExpressions:
       - key: app
         operator: In
-        values: [cowrie, dionaea, heralding, web-portal]
+        values: [cowrie, dionaea, heralding, web-portal, ftp01, nas01]
   policyTypes: [Ingress, Egress]
   ingress:
     - from:
@@ -151,7 +226,7 @@ spec:
             matchExpressions:
               - key: app
                 operator: In
-                values: [cowrie, dionaea, heralding, web-portal, api]
+                values: [cowrie, dionaea, heralding, web-portal, ftp01, nas01, api]
       ports:
         - protocol: TCP
           port: 7000
@@ -161,12 +236,12 @@ spec:
             matchExpressions:
               - key: app
                 operator: In
-                values: [cowrie, dionaea, heralding, web-portal]
+                values: [cowrie, dionaea, heralding, web-portal, ftp01, nas01]
       ports:
         - protocol: TCP
           port: 7000
 ---
-# Name lookups for the four decoy pods (needed for service names). This is a known small gap: see the report notes.
+# Name lookups for CRDT/capture decoy pods (excludes mariadb which has strict zero egress)
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -177,7 +252,7 @@ spec:
     matchExpressions:
       - key: app
         operator: In
-        values: [cowrie, dionaea, heralding, web-portal]
+        values: [cowrie, cowrie-db01, dionaea, heralding, web-portal, ftp01, nas01]
   policyTypes: [Egress]
   egress:
     - to:
@@ -193,7 +268,7 @@ spec:
         - protocol: TCP
           port: 53
 ---
-# HAProxy may only talk to the decoys and to DNS
+# HAProxy may only talk to decoys and DNS
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -210,7 +285,7 @@ spec:
             matchExpressions:
               - key: app
                 operator: In
-                values: [cowrie, dionaea, heralding, web-portal]
+                values: [cowrie, cowrie-db01, dionaea, heralding, web-portal, ftp01, nas01, mariadb]
       ports:
         - protocol: TCP
           port: 2222
@@ -219,9 +294,13 @@ spec:
         - protocol: TCP
           port: 21
         - protocol: TCP
+          port: 2121
+        - protocol: TCP
           port: 23
         - protocol: TCP
           port: 445
+        - protocol: TCP
+          port: 4445
         - protocol: TCP
           port: 3306
     - to:
@@ -255,3 +334,35 @@ spec:
       ports:
         - protocol: TCP
           port: 7100
+---
+# Frontend web app may only reach API port 3001 and DNS
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: frontend-egress
+  namespace: honeynet
+spec:
+  podSelector:
+    matchLabels:
+      app: frontend
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: api
+      ports:
+        - protocol: TCP
+          port: 3001
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53

@@ -1,13 +1,15 @@
 const fs = require("fs");
 const http = require("http");
 const path = require("path");
-const { mapAttack } = require("./mitre");
 const crypto = require("crypto");
 const { MongoClient } = require("mongodb");
+const { mapAttack } = require("./mitre");
 const { parseCsvLine } = require("./records");
 const { evaluateAndDecide } = require("./adaptive");
 const { matchHoneytoken } = require("./honeytokens");
 const { classifySession } = require("./actor");
+const { refreshCampaigns } = require("./campaigns");
+const { maybeSendAlert } = require("./alerts");
 
 let db = null;
 
@@ -25,14 +27,41 @@ const EXPERIMENT_ARMS = (process.env.EXPERIMENT_ARMS || "A_maintain,B_fixed_rule
 
 const SOURCES = [
   { decoy: "cowrie", file: "cowrie/cowrie.json", format: "jsonl", pollMs: 1000, normalize: require("./normalizers/cowrie") },
+  { decoy: "db01", file: "cowrie-db01/cowrie.json", format: "jsonl", pollMs: 1500, normalize: require("./normalizers/cowrie") },
   { decoy: "cowrie-actuation", file: "cowrie/actuation.json", format: "jsonl", pollMs: 1000, normalize: require("./normalizers/cowrie-actuation") },
   { decoy: "web-portal", file: "web-portal/web.json", format: "jsonl", pollMs: 5000, normalize: require("./normalizers/web-portal") },
   { decoy: "heralding", file: "heralding/auth.csv", format: "csv", pollMs: 5000, normalize: require("./normalizers/heralding") },
   { decoy: "dionaea", file: "dionaea/lib/dionaea/dionaea.json", format: "jsonl", pollMs: 5000, normalize: require("./normalizers/dionaea") },
+  { decoy: "ftp01", file: "ftp/ftp.json", format: "jsonl", pollMs: 2500, normalize: require("./normalizers/ftp") },
+  { decoy: "nas01", file: "smb/smb.json", format: "jsonl", pollMs: 2500, normalize: require("./normalizers/smb") },
   { decoy: "mariadb", file: "mariadb/general.log", format: "line", pollMs: 5000, normalize: require("./normalizers/mariadb") },
 ].map((s) => ({ ...s, offset: 0, header: null, nextPollAt: 0 }));
 
+const warnedMissing = new Set();
 const liveSeqBySession = new Map();
+let lastCampaignRefresh = 0;
+
+const LATERAL_TOOL_RE = /\b(ssh|scp|sftp|smbclient|ftp|mysql)\b/i;
+const LATERAL_TARGET_RE = /(?:^|[\s@:/])(jump01|web01|db01|ftp01|nas01|mariadb|10\.20\.0\.(?:5|10|15|20|30)|(?:localhost|127\.0\.0\.1)(?::|\s+-P\s*)(?:2223|3306|2121|4445))\b/i;
+
+function detectLateralMovement(doc) {
+  if (doc.event_type !== "command" || !doc.command) return null;
+  const cmd = String(doc.command);
+  const toolMatch = LATERAL_TOOL_RE.exec(cmd);
+  const targetMatch = LATERAL_TARGET_RE.exec(cmd);
+  if (!toolMatch || !targetMatch) return null;
+
+  const tool = toolMatch[1].toLowerCase();
+  let target = targetMatch[1].toLowerCase();
+  if (target === "10.20.0.5") target = "jump01";
+  else if (target === "10.20.0.10") target = "web01";
+  else if (target === "10.20.0.15" || target === "mariadb" || target.includes("2223") || target.includes("3306")) target = "db01";
+  else if (target === "10.20.0.20" || target.includes("2121")) target = "ftp01";
+  else if (target === "10.20.0.30" || target.includes("4445")) target = "nas01";
+
+  const sourceHost = doc.decoy === "db01" ? "db01" : doc.decoy === "cowrie" ? "jump01" : doc.decoy;
+  return { tool, source_host: sourceHost, target_host: target };
+}
 
 function loadOffsets() {
   try {
@@ -180,6 +209,29 @@ async function recordHoneytokenHits(docs) {
   }
 }
 
+async function recordLateralEvents(docs) {
+  const latCol = db.collection("lateral");
+  for (const d of docs) {
+    if (!d.lateral_attempt) continue;
+    await latCol.updateOne(
+      { _id: d._id },
+      {
+        $setOnInsert: {
+          _id: d._id,
+          session: d.session || null,
+          src_ip: d.src_ip || null,
+          source_host: d.lateral_source || d.decoy,
+          target_host: d.lateral_target,
+          protocol: d.lateral_protocol,
+          command: String(d.command || "").slice(0, 240),
+          timestamp: d.timestamp,
+        },
+      },
+      { upsert: true }
+    );
+  }
+}
+
 async function decideForClosedSessions(docs) {
   for (const d of docs) {
     if (d.event_type !== "session_end" || !d.session) continue;
@@ -269,7 +321,15 @@ async function decideForLiveCommands(src, docs) {
 async function poll(src, events) {
   const logPath = `${LOG_DIR}/${src.file}`;
   let size;
-  try { size = fs.statSync(logPath).size; } catch { return; }
+  try {
+    size = fs.statSync(logPath).size;
+  } catch (err) {
+    if (!warnedMissing.has(src.file)) {
+      warnedMissing.add(src.file);
+      console.log(`collector: waiting for log file ${src.file} (${err.code || err.message})`);
+    }
+    return;
+  }
   if (size < src.offset) { src.offset = 0; src.header = null; }
   if (size === src.offset) return;
 
@@ -291,9 +351,17 @@ async function poll(src, events) {
       if (!rec) continue;
       const n = src.normalize(rec);
       if (!n) continue;
+      if (src.decoy === "db01") n.decoy = "db01";
       n.attack = mapAttack(n);
       const ht = matchHoneytoken(n);
       if (ht) n.honeytoken = ht;
+      const lat = detectLateralMovement(n);
+      if (lat) {
+        n.lateral_attempt = true;
+        n.lateral_source = lat.source_host;
+        n.lateral_target = lat.target_host;
+        n.lateral_protocol = lat.tool;
+      }
       const _id = crypto.createHash("sha1").update(`${src.decoy}\n${line}`).digest("hex");
       docs.push({ _id, ...n, timestamp: new Date(n.timestamp) });
     } catch {
@@ -310,13 +378,25 @@ async function poll(src, events) {
         { ordered: false }
       );
       await recordHoneytokenHits(docs);
+      await recordLateralEvents(docs);
+      const metaBySession = new Map();
       const touchedSessions = new Set(docs.map((d) => d.session).filter(Boolean));
       for (const s of touchedSessions) {
         const sample = docs.find((d) => d.session === s);
-        await ensureSessionMeta(s, sample?.src_ip);
+        metaBySession.set(s, await ensureSessionMeta(s, sample?.src_ip));
+      }
+      for (const d of docs) {
+        const meta = d.session ? metaBySession.get(d.session) : null;
+        if (d.honeytoken || d.lateral_attempt || (meta?.skill_level === "high" && d.event_type === "command")) {
+          maybeSendAlert(db, d, meta).catch(() => {});
+        }
       }
       await decideForLiveCommands(src, docs);
       await decideForClosedSessions(docs);
+      if (Date.now() - lastCampaignRefresh > 10_000) {
+        lastCampaignRefresh = Date.now();
+        refreshCampaigns(db).catch((err) => console.error(`campaigns: ${err.message}`));
+      }
     }
     saveOffsets();
   }
@@ -348,11 +428,14 @@ async function poll(src, events) {
   await events.createIndex({ session: 1 });
   await db.collection("adaptive_decisions").createIndex({ session: 1, phase: 1, timestamp: -1 });
   await db.collection("honeytoken_hits").createIndex({ timestamp: -1 });
+  await db.collection("lateral").createIndex({ timestamp: -1 });
+  await db.collection("campaigns").createIndex({ last_seen: -1 });
   await db.collection("adaptive_decisions").updateMany(
     { phase: { $exists: false } },
     { $set: { phase: "final", seq: null, latency_ms: null } }
   );
   loadOffsets();
+  await refreshCampaigns(db).catch(() => {});
   console.log("collector started");
   for (;;) {
     const now = Date.now();

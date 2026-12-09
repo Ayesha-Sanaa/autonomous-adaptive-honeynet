@@ -2,6 +2,8 @@
 
 import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
+import type { EventRow } from "@/lib/types";
+import { visible } from "@/lib/format";
 import { createReport, type ReportState } from "./actions";
 
 const initial: ReportState = { error: null, done: false };
@@ -16,7 +18,15 @@ function Save() {
   );
 }
 
-export function ReportForm({ defaultIp = "" }: { defaultIp?: string }) {
+export function ReportForm({
+  defaultIp = "",
+  defaultSession = "",
+  recentEvents = [],
+}: {
+  defaultIp?: string;
+  defaultSession?: string;
+  recentEvents?: EventRow[];
+}) {
   const [state, action] = useActionState(createReport, initial);
   return (
     <form key={state.done ? "done" : "open"} action={action} className="space-y-4" noValidate>
@@ -40,10 +50,39 @@ export function ReportForm({ defaultIp = "" }: { defaultIp?: string }) {
           </select>
         </div>
       </div>
-      <div className="space-y-1.5">
-        <label htmlFor="src_ip" className="text-sm font-medium">Attacker IP (optional)</label>
-        <input id="src_ip" name="src_ip" defaultValue={defaultIp} maxLength={64} className={`${field} font-mono`} />
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <label htmlFor="src_ip" className="text-sm font-medium">Attacker IP (optional)</label>
+          <input id="src_ip" name="src_ip" defaultValue={defaultIp} maxLength={64} className={`${field} font-mono`} />
+        </div>
+        <div className="space-y-1.5">
+          <label htmlFor="session" className="text-sm font-medium">Session ID (optional)</label>
+          <input id="session" name="session" defaultValue={defaultSession} maxLength={80} className={`${field} font-mono`} placeholder="e.g. cowrie-..." />
+        </div>
       </div>
+
+      <div className="space-y-1.5">
+        <label htmlFor="event_ids" className="text-sm font-medium">Event IDs (optional, comma-separated)</label>
+        <input id="event_ids" name="event_ids" maxLength={400} className={`${field} font-mono text-xs`} placeholder="Optional extra event IDs" />
+      </div>
+
+      {recentEvents.length > 0 && (
+        <fieldset className="space-y-2">
+          <legend className="text-xs font-medium text-muted">Quick-link recent events</legend>
+          <div className="max-h-36 space-y-1 overflow-y-auto rounded-md border border-line bg-bg p-2">
+            {recentEvents.slice(0, 12).map((ev) => (
+              <label key={ev._id} className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-xs hover:bg-surface-2">
+                <input type="checkbox" name="event_pick" value={ev._id} className="rounded border-line-strong" />
+                <span className="font-mono text-faint">{ev.decoy}</span>
+                <span>{ev.event_type.replace(/_/g, " ")}</span>
+                <span className="truncate font-mono text-muted">{visible(ev.command || ev.username || ev.src_ip || "")}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
+
       <div className="space-y-1.5">
         <label htmlFor="notes" className="text-sm font-medium">What happened and what to do next</label>
         <textarea id="notes" name="notes" rows={5} maxLength={4000} required className={field} />

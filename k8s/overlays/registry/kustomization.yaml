@@ -1,0 +1,150 @@
+# Registry / demo overlay replacing local `imagePullPolicy: Never` with `IfNotPresent`
+# and retagging dev images to your local kind registry (`localhost:5001`) or GHCR namespace.
+# Deploy with: kubectl apply -k k8s/overlays/registry
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../../
+images:
+  - name: honeynet-backend
+    newName: localhost:5001/guardnet-backend
+    newTag: v1.0.0
+  - name: honeynet-rl
+    newName: localhost:5001/guardnet-rl
+    newTag: v1.0.0
+  - name: honeynet-ftp
+    newName: localhost:5001/guardnet-ftp
+    newTag: v1.0.0
+  - name: honeynet-smb
+    newName: localhost:5001/guardnet-smb
+    newTag: v1.0.0
+  - name: honeynet-frontend
+    newName: localhost:5001/guardnet-frontend
+    newTag: v1.0.0
+patches:
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: collector
+        namespace: honeynet
+      spec:
+        template:
+          spec:
+            containers:
+              - name: collector
+                imagePullPolicy: IfNotPresent
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: api
+        namespace: honeynet
+      spec:
+        template:
+          spec:
+            containers:
+              - name: api
+                imagePullPolicy: IfNotPresent
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: rl-sidecar
+        namespace: honeynet
+      spec:
+        template:
+          spec:
+            containers:
+              - name: rl-sidecar
+                imagePullPolicy: IfNotPresent
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: ftp01
+        namespace: honeynet
+      spec:
+        template:
+          spec:
+            containers:
+              - name: ftp01
+                imagePullPolicy: IfNotPresent
+              - name: crdt
+                imagePullPolicy: IfNotPresent
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: nas01
+        namespace: honeynet
+      spec:
+        template:
+          spec:
+            containers:
+              - name: nas01
+                imagePullPolicy: IfNotPresent
+              - name: crdt
+                imagePullPolicy: IfNotPresent
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: frontend
+        namespace: honeynet
+      spec:
+        template:
+          spec:
+            containers:
+              - name: frontend
+                imagePullPolicy: IfNotPresent
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: cowrie
+        namespace: honeynet
+      spec:
+        template:
+          spec:
+            containers:
+              - name: actuator
+                imagePullPolicy: IfNotPresent
+              - name: crdt
+                imagePullPolicy: IfNotPresent
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: web-portal
+        namespace: honeynet
+      spec:
+        template:
+          spec:
+            containers:
+              - name: crdt
+                imagePullPolicy: IfNotPresent
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: heralding
+        namespace: honeynet
+      spec:
+        template:
+          spec:
+            containers:
+              - name: crdt
+                imagePullPolicy: IfNotPresent
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: dionaea
+        namespace: honeynet
+      spec:
+        template:
+          spec:
+            containers:
+              - name: crdt
+                imagePullPolicy: IfNotPresent

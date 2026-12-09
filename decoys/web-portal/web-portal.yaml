@@ -36,12 +36,16 @@ spec:
               port: 80
             initialDelaySeconds: 3
             periodSeconds: 10
+            timeoutSeconds: 4
+            failureThreshold: 4
           livenessProbe:
             httpGet:
               path: /
               port: 80
             initialDelaySeconds: 10
             periodSeconds: 20
+            timeoutSeconds: 4
+            failureThreshold: 4
           volumeMounts:
             - name: html
               mountPath: /usr/share/nginx/html
@@ -65,7 +69,7 @@ spec:
             - name: NORMALIZER
               value: web-portal
             - name: PEERS
-              value: http://cowrie-crdt:7000,http://heralding-crdt:7000,http://dionaea-crdt:7000
+              value: http://cowrie-crdt:7000,http://heralding-crdt:7000,http://dionaea-crdt:7000,http://ftp01-crdt:7000,http://nas01-crdt:7000
             - name: STATE_FILE
               value: /crdt-state/web-portal.json
             - name: CRDT_TOKEN

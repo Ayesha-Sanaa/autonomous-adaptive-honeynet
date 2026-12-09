@@ -1,0 +1,21 @@
+{
+  "name": "autonomous-adaptive-honeynet",
+  "private": true,
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
+  "scripts": {
+    "dev": "node dev.js",
+    "build": "cd frontend && NODE_ENV=production npm run build",
+    "start": "node dev.js",
+    "lint": "cd frontend && ./node_modules/.bin/tsc --noEmit"
+  },
+  "dependencies": {
+    "@react-three/fiber": "^9.8.2",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0"
+  }
+}

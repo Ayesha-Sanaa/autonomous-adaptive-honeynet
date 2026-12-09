@@ -2,7 +2,7 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { apiLogin, apiLogout, apiSignup } from "@/lib/api";
+import { apiAcceptInvite, apiLogin, apiLogout } from "@/lib/api";
 import { COOKIE, getToken } from "@/lib/session";
 
 export type LoginState = { error: string | null; username: string };
@@ -10,23 +10,24 @@ export type LoginState = { error: string | null; username: string };
 export async function login(_prev: LoginState, form: FormData): Promise<LoginState> {
   const username = String(form.get("username") ?? "").trim();
   const password = String(form.get("password") ?? "");
-  if (!username || !password) return { error: "Enter your username and password.", username };
+  if (!username || !password) return { error: "Enter your email/username and password.", username };
 
   const result = await apiLogin(username, password);
   if (!result.ok) {
     return {
       error:
         result.reason === "invalid"
-          ? "Invalid username or password."
+          ? "Invalid email/username or password."
           : "Cannot reach the honeynet API right now. Try again in a moment.",
       username,
     };
   }
 
+  const secureFlag = process.env.COOKIE_SECURE === "true";
   (await cookies()).set(COOKIE, result.token, {
     httpOnly: true,
-    sameSite: "strict",
-    secure: process.env.COOKIE_SECURE !== "false" && process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    secure: secureFlag,
     path: "/",
     expires: new Date(result.expiresAt),
   });
@@ -43,26 +44,30 @@ export async function logout() {
 export async function toggleDemoMode(enabled: boolean) {
   const c = await cookies();
   if (enabled) {
-    c.set("demo_mode", "1", { path: "/", sameSite: "strict" });
+    c.set("demo_mode", "1", { path: "/", sameSite: "lax" });
   } else {
     c.delete("demo_mode");
   }
   redirect("/dashboard");
 }
 
-export type SignupState = { error: string | null; done: boolean; username: string; reason: string };
+export async function setTimezone(tz: "UTC" | "PKT") {
+  const c = await cookies();
+  c.set("tz", tz === "PKT" ? "PKT" : "UTC", { path: "/", sameSite: "lax" });
+}
 
-export async function signup(_prev: SignupState, form: FormData): Promise<SignupState> {
-  const username = String(form.get("username") ?? "").trim();
+export type InviteAcceptState = { error: string | null; done: boolean };
+
+export async function acceptInviteAction(_prev: InviteAcceptState, form: FormData): Promise<InviteAcceptState> {
+  const token = String(form.get("token") ?? "").trim();
   const password = String(form.get("password") ?? "");
   const again = String(form.get("again") ?? "");
-  const reason = String(form.get("reason") ?? "").trim().slice(0, 200);
-  const fail = (error: string): SignupState => ({ error, done: false, username, reason });
 
-  if (!username || !password) return fail("Enter a username and a password.");
-  if (password !== again) return fail("The two passwords do not match.");
+  if (!token) return { error: "This invite link is invalid or has expired.", done: false };
+  if (password.length < 12) return { error: "Password must be at least 12 characters.", done: false };
+  if (password !== again) return { error: "The two passwords do not match.", done: false };
 
-  const result = await apiSignup({ username, password, reason });
-  if (!result.ok) return fail(result.error);
-  return { error: null, done: true, username: "", reason: "" };
+  const res = await apiAcceptInvite(token, password);
+  if (!res.ok) return { error: res.error, done: false };
+  redirect("/login?activated=1");
 }

@@ -15,6 +15,7 @@ ACTIONS_DIR = os.environ.get("ACTIONS_DIR", "/actions")
 ACTUATION_LOG = os.environ.get(
     "ACTUATION_LOG", "/cowrie/cowrie-git/var/log/cowrie/actuation.json"
 )
+MAX_SESSION_SECONDS = int(os.environ.get("COWRIE_MAX_SESSION_SECONDS", "600") or "600")
 
 
 def _safe_session(session_id: str) -> str:
@@ -116,15 +117,37 @@ def _get_session_id(shell) -> str:
 def consume_and_apply(shell):
     """
     Inspect /actions/<session>.json for the active Cowrie shell.
+    Enforces MAX_SESSION_SECONDS total session cap.
     Returns delay_seconds (float) if observe_only delay should be scheduled.
     """
     sid = "unknown"
     try:
         sid = _get_session_id(shell)
+        now_s = time.time()
+        started_at = getattr(shell, "_guardnet_started_at", None)
+        if started_at is None:
+            shell._guardnet_started_at = now_s
+        elif MAX_SESSION_SECONDS > 0 and (now_s - started_at) >= MAX_SESSION_SECONDS:
+            _log_actuation(
+                sid,
+                "session_limit",
+                None,
+                {"type": "max_session_duration_reached", "max_s": MAX_SESSION_SECONDS},
+            )
+            term = getattr(getattr(shell, "protocol", None), "terminal", None)
+            if term and callable(getattr(term, "loseConnection", None)):
+                term.loseConnection()
+            else:
+                tr = getattr(getattr(shell, "protocol", None), "transport", None)
+                if tr and callable(getattr(tr, "loseConnection", None)):
+                    tr.loseConnection()
+            return 0.0
+
         cmdpending = getattr(shell, "cmdpending", None) or []
         cur_cmd_id = id(cmdpending[0]) if cmdpending else None
         if cur_cmd_id is not None and getattr(shell, "_guardnet_delayed_cmd_id", None) == cur_cmd_id:
             return 0.0
+
         action_path = os.path.join(ACTIONS_DIR, f"{_safe_session(sid)}.json")
         if not os.path.exists(action_path):
             return 0.0

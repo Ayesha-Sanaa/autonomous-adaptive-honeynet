@@ -9,7 +9,7 @@ type SharedIp = {
   total_events: number;
 };
 
-const DECOYS = ["cowrie", "web-portal", "heralding", "dionaea"];
+const DECOYS = ["cowrie", "db01", "web-portal", "ftp01", "nas01", "heralding", "dionaea"];
 
 const LEVEL_COLOR = d3
   .scaleOrdinal<number, string>()

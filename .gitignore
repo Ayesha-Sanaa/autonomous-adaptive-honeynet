@@ -8,3 +8,7 @@ node_modules/
 *.log
 
 rl/seed_models/
+
+public/assets/aistudio/
+
+/dionaea/

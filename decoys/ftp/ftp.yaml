@@ -1,0 +1,168 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ftp01
+  namespace: honeynet
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ftp01
+  template:
+    metadata:
+      labels:
+        app: ftp01
+    spec:
+      containers:
+        - name: ftp01
+          image: honeynet-ftp:dev
+          imagePullPolicy: Never
+          env:
+            - name: FTP_PORT
+              value: "2121"
+            - name: HEALTH_PORT
+              value: "8091"
+            - name: FTP_ROOT
+              value: /tmp/ftp-root
+            - name: FTP_LOG_FILE
+              value: /logs/ftp/ftp.json
+            - name: HONEYTOKENS_PATH
+              value: /tokens/honeytokens.json
+            - name: MAX_SESSION_SECONDS
+              value: "300"
+          ports:
+            - containerPort: 2121
+            - containerPort: 8091
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 30m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8091
+            initialDelaySeconds: 3
+            periodSeconds: 10
+            timeoutSeconds: 4
+            failureThreshold: 4
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8091
+            initialDelaySeconds: 10
+            periodSeconds: 20
+            timeoutSeconds: 4
+            failureThreshold: 4
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: logs
+              mountPath: /logs/ftp
+            - name: tokens
+              mountPath: /tokens
+              readOnly: true
+        - name: crdt
+          image: honeynet-backend:dev
+          imagePullPolicy: Never
+          command: ["node", "crdt-sidecar.js"]
+          env:
+            - name: DECOY_NAME
+              value: ftp01
+            - name: PORT
+              value: "7000"
+            - name: LOG_FILE
+              value: /logs/ftp/ftp.json
+            - name: LOG_FORMAT
+              value: jsonl
+            - name: NORMALIZER
+              value: ftp
+            - name: PEERS
+              value: http://cowrie-crdt:7000,http://web-portal-crdt:7000,http://heralding-crdt:7000,http://dionaea-crdt:7000,http://nas01-crdt:7000
+            - name: STATE_FILE
+              value: /crdt-state/ftp01.json
+            - name: CRDT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: honeynet-secrets
+                  key: crdt-token
+                  optional: false
+          ports:
+            - containerPort: 7000
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 7000
+            initialDelaySeconds: 3
+            periodSeconds: 10
+            timeoutSeconds: 4
+          volumeMounts:
+            - name: alllogs
+              mountPath: /logs
+              readOnly: true
+            - name: crdt-state
+              mountPath: /crdt-state
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: logs
+          hostPath:
+            path: /logs/ftp
+            type: DirectoryOrCreate
+        - name: alllogs
+          hostPath:
+            path: /logs
+            type: Directory
+        - name: crdt-state
+          hostPath:
+            path: /logs/crdt-state
+            type: DirectoryOrCreate
+        - name: tokens
+          configMap:
+            name: honeytokens-json
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ftp01
+  namespace: honeynet
+spec:
+  type: ClusterIP
+  selector:
+    app: ftp01
+  ports:
+    - name: ftp
+      port: 21
+      targetPort: 2121
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ftp01-crdt
+  namespace: honeynet
+spec:
+  type: ClusterIP
+  selector:
+    app: ftp01
+  ports:
+    - port: 7000
+      targetPort: 7000

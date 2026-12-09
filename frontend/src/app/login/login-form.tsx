@@ -13,7 +13,7 @@ function SubmitButton() {
     <button
       type="submit"
       disabled={pending}
-      className="smooth group flex h-11 w-full items-center justify-center gap-2 rounded-md bg-brand px-4 text-sm font-semibold text-bg hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-70"
+      className="smooth group flex h-12 w-full items-center justify-center gap-2 rounded-full bg-brand px-4 text-sm font-semibold text-bg hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-70"
     >
       {pending ? (
         <>
@@ -30,7 +30,7 @@ function SubmitButton() {
 }
 
 const field =
-  "smooth h-11 w-full rounded-md border border-line-strong bg-bg pl-10 pr-3 text-sm text-fg placeholder:text-faint outline-none focus:border-brand focus:ring-2 focus:ring-brand/20";
+  "smooth h-12 w-full rounded-lg border border-line-strong bg-bg pl-10 pr-3 text-sm text-fg placeholder:text-faint outline-none hover:border-faint focus:border-brand focus:ring-2 focus:ring-brand/20";
 
 export function LoginForm() {
   const [state, formAction] = useActionState(login, initial);
@@ -38,29 +38,47 @@ export function LoginForm() {
   const [caps, setCaps] = useState(false);
 
   return (
-    <form action={formAction} className="mt-8 space-y-6" noValidate>
+    <form action={formAction} className="mt-8 space-y-5" noValidate>
       {state.error && (
-        <div role="alert" className="flex items-start gap-2 rounded-md border border-danger/40 bg-danger/10 px-3 py-3 text-sm text-danger">
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-lg border border-danger/40 bg-danger/10 px-3 py-3 text-sm text-danger"
+        >
           <WarningCircle size={16} className="mt-0.5 shrink-0" />
           <span>{state.error}</span>
         </div>
       )}
 
       <div className="space-y-2">
-        <label htmlFor="username" className="text-sm font-medium">Username</label>
+        <label htmlFor="username" className="text-sm font-medium">Email or username</label>
         <div className="relative">
-          <User size={16} className="pointer-events-none absolute left-3 top-3.5 text-faint" />
-          <input id="username" name="username" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false}
-            autoFocus required defaultValue={state.username} className={field} />
+          <User size={16} className="pointer-events-none absolute left-3 top-4 text-faint" />
+          <input
+            id="username"
+            name="username"
+            type="text"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            placeholder="analyst@alderfreight.lab"
+            autoFocus
+            required
+            defaultValue={state.username}
+            className={field}
+          />
         </div>
       </div>
 
       <div className="space-y-2">
         <label htmlFor="password" className="text-sm font-medium">Password</label>
         <div className="relative">
-          <Lock size={16} className="pointer-events-none absolute left-3 top-3.5 text-faint" />
+          <Lock size={16} className="pointer-events-none absolute left-3 top-4 text-faint" />
           <input
-            id="password" name="password" type={show ? "text" : "password"} autoComplete="current-password" required
+            id="password"
+            name="password"
+            type={show ? "text" : "password"}
+            autoComplete="current-password"
+            required
             onKeyUp={(e) => setCaps(e.getModifierState("CapsLock"))}
             onKeyDown={(e) => setCaps(e.getModifierState("CapsLock"))}
             onBlur={() => setCaps(false)}
@@ -71,7 +89,7 @@ export function LoginForm() {
             onClick={() => setShow((s) => !s)}
             aria-label={show ? "Hide password" : "Show password"}
             aria-pressed={show}
-            className="smooth absolute right-1 top-1 flex h-9 items-center gap-1 rounded-md px-2 text-xs font-medium text-muted hover:bg-surface-2 hover:text-fg"
+            className="smooth absolute right-1.5 top-1.5 flex h-9 items-center gap-1 rounded-md px-2 text-xs font-medium text-muted hover:bg-surface-2 hover:text-fg"
           >
             {show ? <EyeSlash size={16} /> : <Eye size={16} />}
             {show ? "Hide" : "Show"}

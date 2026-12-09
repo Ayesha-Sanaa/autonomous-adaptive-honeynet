@@ -47,6 +47,12 @@ spec:
               value: "SSH-2.0-OpenSSH_9.2p1 Debian-2+deb12u3"
             - name: ACTIONS_DIR
               value: /actions
+            - name: COWRIE_HONEYPOT_INTERACTIVE_TIMEOUT
+              value: "180"
+            - name: COWRIE_HONEYPOT_EXEC_TIMEOUT
+              value: "60"
+            - name: COWRIE_MAX_SESSION_SECONDS
+              value: "600"
           ports:
             - containerPort: 2222
           securityContext:
@@ -65,11 +71,15 @@ spec:
               port: 2222
             initialDelaySeconds: 5
             periodSeconds: 10
+            timeoutSeconds: 4
+            failureThreshold: 4
           livenessProbe:
             tcpSocket:
               port: 2222
             initialDelaySeconds: 15
             periodSeconds: 20
+            timeoutSeconds: 4
+            failureThreshold: 4
           volumeMounts:
             - name: logs
               mountPath: /cowrie/cowrie-git/var/log/cowrie
@@ -175,7 +185,7 @@ spec:
             - name: NORMALIZER
               value: cowrie
             - name: PEERS
-              value: http://web-portal-crdt:7000,http://heralding-crdt:7000,http://dionaea-crdt:7000
+              value: http://web-portal-crdt:7000,http://heralding-crdt:7000,http://dionaea-crdt:7000,http://ftp01-crdt:7000,http://nas01-crdt:7000
             - name: STATE_FILE
               value: /crdt-state/cowrie.json
             - name: CRDT_TOKEN
